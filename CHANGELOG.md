@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- `hertzx`: a handler mounted with `HandleStd` or wrapped by
+  `AdaptStdMiddleware` now gets a request whose `RequestURI` is the request
+  target, as every other adapter provides. It was empty, which crashed
+  net/http code that reads it (`swaggo/http-swagger` indexes a match of it).
+  `httpxtest` pins it for all adapters (`StdBridge/HandleStdSeesRequestURI`).
 - `LimitRequestBody` (so `WithMaxBodySize` on `stdx`, `ginx` and `echox`): a
   client streaming a body far over the limit read a connection reset instead of
   the 413 on Go 1.26, because a refused request's body was wrapped in

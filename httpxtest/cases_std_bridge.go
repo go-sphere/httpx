@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/go-sphere/httpx"
@@ -39,6 +40,20 @@ func casesStdBridge(t *testing.T, r runner) {
 		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/late", nil))
 		if got.Status != http.StatusCreated || got.Body != "ab" || got.Headers.Get("X-Late") != "" {
 			t.Fatalf("status=%d body=%q X-Late=%q, want 201 %q and no X-Late", got.Status, got.Body, got.Headers.Get("X-Late"), "ab")
+		}
+	})
+
+	// A mounted handler gets a request that looks like one a net/http server
+	// received: RequestURI is the request target. Code written for net/http
+	// (swaggo/http-swagger, for one) reads it and fails on an empty value.
+	t.Run("HandleStdSeesRequestURI", func(t *testing.T) {
+		got := r.serve(t, func(router httpx.Router) {
+			mountStd(t, r, router, "/bridge/uri", func(w http.ResponseWriter, req *http.Request) {
+				_, _ = io.WriteString(w, req.RequestURI)
+			})
+		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/uri?x=1", nil))
+		if got.Status != http.StatusOK || !strings.HasSuffix(got.Body, "/bridge/uri?x=1") {
+			t.Fatalf("status=%d RequestURI=%q, want 200 and a request target ending in /bridge/uri?x=1", got.Status, got.Body)
 		}
 	})
 

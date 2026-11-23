@@ -347,6 +347,10 @@ func compatRequest(ctx context.Context, rc *app.RequestContext) (*http.Request, 
 	if err != nil {
 		return nil, err
 	}
+	// A request a net/http server received carries its request target; code
+	// written for net/http reads it (http-swagger indexes a match of it), and
+	// http.NewRequest leaves it empty.
+	req.RequestURI = string(rc.Request.RequestURI())
 	rc.Request.Header.VisitAll(func(k, v []byte) {
 		key := string(k)
 		if strings.EqualFold(key, "Host") {
