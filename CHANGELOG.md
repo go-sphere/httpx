@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- `httpx.ServeContent(ctx, contentType, size, r)`: answers GET and HEAD for
+  content read from an `io.ReadSeeker` with single-range support (206 with
+  `Content-Range`, 416 beyond the content), the portable counterpart of
+  `http.ServeContent` for content that is not a named file. It is built from
+  `Context` methods only, so no interface changed and every adapter gets it.
+  A multi-range, malformed or `If-Range` request is served whole, and HEAD
+  answers the headers without reading the content. `httpxtest` pins it on all
+  five adapters (`Content`).
+
 ### Fixed
 
 - `hertzx`: a handler mounted with `HandleStd` or wrapped by
