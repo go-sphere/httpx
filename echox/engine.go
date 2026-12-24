@@ -93,7 +93,9 @@ func DefaultErrorHandler(err error, c echo.Context) {
 	// charset the other four adapters write. No wildcard table: this is a
 	// package-level function with no engine behind it, and rendering an error
 	// body reads no route parameters.
-	_ = newEchoContext(c, nil).JSON(status, body)
+	ctx := newEchoContext(c, nil)
+	ctx.setContentType("application/json; charset=utf-8")
+	_ = ctx.JSON(status, body)
 }
 
 func normalizeEchoError(err error) error {

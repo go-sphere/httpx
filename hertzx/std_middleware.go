@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/go-sphere/httpx"
@@ -37,6 +38,12 @@ import (
 // downstream to the httpx chain, while in-place mutations to other
 // *http.Request fields (such as r.Header, r.URL, or r.Body) do not write back
 // to Hertz.
+//
+// A middleware that runs next on another goroutine and returns before it, as
+// http.TimeoutHandler does, is not supported: the chain below shares hertz's
+// context with it. The adapter waits for the chain to end, so no other request
+// is affected, but the timeout does not answer the client earlier, and what the
+// chain writes meanwhile may mix with the middleware's answer.
 func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middleware {
 	if middleware == nil {
 		return func(next httpx.Handler) httpx.Handler { return next }
@@ -52,11 +59,39 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 				return err
 			}
 			w := newStdResponseWriter(rc)
-			var nextErr error
+			var (
+				mu       sync.Mutex
+				returned bool
+				running  sync.WaitGroup
+				nextErr  error
+			)
+			// The framework reuses the context once this function returns, so a
+			// chain the middleware left running has to end first.
+			finish := func() {
+				mu.Lock()
+				returned = true
+				mu.Unlock()
+				running.Wait()
+			}
 			replayed := false
 			inner := http.HandlerFunc(func(iw http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				if returned {
+					mu.Unlock()
+					return
+				}
+				running.Add(1)
+				mu.Unlock()
+				defer running.Done()
 				ctx.SetContext(r.Context())
-				nextErr = next(ctx)
+				err := next(ctx)
+				mu.Lock()
+				defer mu.Unlock()
+				if returned {
+					// The response is the middleware's; see finish.
+					return
+				}
+				nextErr = err
 				switch {
 				case w.streaming || w.late || rc.Response.GetHijackWriter() != nil:
 					// Streamed past w, or committed before it: the bytes the
@@ -74,7 +109,9 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 			})
 			pushStdWriter(rc, w)
 			defer popStdWriter(rc)
+			defer finish()
 			middleware(inner).ServeHTTP(w, req)
+			finish()
 			if !w.wroteHeader {
 				if replayed {
 					// The middleware swallowed a committed response.

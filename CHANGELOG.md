@@ -12,8 +12,58 @@
   A multi-range, malformed or `If-Range` request is served whole, and HEAD
   answers the headers without reading the content. `httpxtest` pins it on all
   five adapters (`Content`).
+- `httpxtest.Caps.MixedParamNames`: whether routes sharing a position may name
+  its parameter differently; see below. A third-party adapter whose router
+  allows it has to declare it.
+
+### Changed
+
+- `ginx` and `hertzx`: `ClientIP` on an engine the adapter creates ignores
+  `X-Forwarded-For` and `X-Real-IP` unless `WithTrustedProxies` is given, as on
+  `stdx`, `echox` and `fiberx`. Before, any client could choose the address that
+  rate limits and logs saw. **Behind a reverse proxy, pass
+  `WithTrustedProxies` with the proxy's address**; without it every request now
+  reports the proxy. An engine passed through `WithEngine` keeps its own policy.
+- `stdx`: routes that share a position may name its parameter or wildcard
+  differently, as `GET /orgs/:id` and `GET /orgs/:org_id/members` do; it used to
+  panic at registration. Each handler reads the names of its own pattern. Two
+  routes for one method that no request can tell apart still panic. `echox`,
+  `fiberx` and `hertzx` already behaved this way; `ginx` still panics, a limit of
+  gin's router.
+- `FormFile` and `MultipartForm` return their errors through `WrapBindError` on
+  every adapter and in `httpxmock`: a missing file or a body that is not a
+  multipart form answers 400 (413 over the body limit) when the handler returns
+  the error, where it answered 500. `errors.Is(err, http.ErrMissingFile)` still
+  works on the net/http adapters.
+- `JSON`, `Text` and `Bytes` on `stdx`, `ginx` and `echox` drop a
+  `Content-Length` set earlier, except on a HEAD request. They know the length
+  they write, and a stale one made net/http cut the response.
 
 ### Fixed
+
+- A net/http middleware that answers while the chain below it is still running,
+  such as `http.TimeoutHandler` behind `AdaptStdMiddleware`, let the late
+  handler use a context the framework had handed to another request, mixing
+  responses between clients. `stdx` was not affected. `ginx` now runs the chain
+  on a copy of the `*gin.Context` and carries its request, keys, errors and
+  status back when it finished first; a native `Abort` or `SetSameSite` made on
+  one side of the middleware is no longer seen on the other. `echox`, `fiberx`
+  and `hertzx` wait for the chain before returning; there such a middleware is
+  documented as unsupported.
+- `echox`: a parameter at the end of a pattern matched the rest of the path, so
+  `/users/:id` answered `/users/1/posts` with `id = "1/posts"`; it is 404 now.
+  `echox` and `ginx`: an empty segment no longer matches a parameter
+  (`/users//posts` on `/users/:id/posts`).
+- `ginx`: a layer that covers unmatched paths no longer sees parameters gin left
+  over from a route it tried.
+- An error rendered after the handler had set a `Content-Type` kept it, so a
+  JSON error body could be labelled `text/csv`. `httpx.DefaultErrorHandler` and
+  the adapters' default handlers set the JSON type. A custom error handler that
+  renders with `JSON` should do the same.
+- `stdx`: temporary files of a multipart form parsed below `AdaptStdMiddleware`
+  are removed when the handler panics.
+- `hertzx`: `Engine.Do` reports the length of the body it returns rather than a
+  `Content-Length` the handler had set.
 
 - `hertzx`: a handler mounted with `HandleStd` or wrapped by
   `AdaptStdMiddleware` now gets a request whose `RequestURI` is the request

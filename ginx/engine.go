@@ -38,8 +38,8 @@ type Config struct {
 // order, so a later option overrides an earlier one touching the same setting.
 type Option func(*Config)
 
-// NewConfig applies opts in order and fills the defaults: gin.New(), an
-// http.Server listening on ":8080" (see [WithAddr] for its timeouts) and
+// NewConfig applies opts in order and fills the defaults: gin.New() trusting no
+// proxy (see [WithTrustedProxies]), an http.Server listening on ":8080" (see [WithAddr] for its timeouts) and
 // [DefaultErrorHandler]. [New] calls it; most callers pass options to New
 // directly.
 func NewConfig(opts ...Option) *Config {
@@ -49,6 +49,8 @@ func NewConfig(opts ...Option) *Config {
 	}
 	if conf.engine == nil {
 		conf.engine = gin.New()
+		// gin trusts every peer's forwarding headers until told otherwise.
+		conf.setTrustedProxies = true
 	}
 	if conf.server == nil {
 		conf.server = newServer(":8080")
@@ -67,7 +69,9 @@ func DefaultErrorHandler(ctx *gin.Context, err error) {
 		return
 	}
 	status, body := httpx.RenderError(err)
-	_ = FromGin(ctx).JSON(status, body)
+	c := newGinContext(ctx)
+	c.setContentType(jsonContentType, false)
+	_ = c.JSON(status, body)
 	ctx.Abort()
 }
 
@@ -75,7 +79,9 @@ func DefaultErrorHandler(ctx *gin.Context, err error) {
 // HandleMethodNotAllowed on it and replaces any NoRoute/NoMethod handlers so
 // unmatched requests are rendered by the configured error handler; handlers
 // set on engine after New returns win. Middleware already registered on engine
-// is kept and runs outside every httpx layer.
+// is kept and runs outside every httpx layer, and so is its trusted-proxy
+// setting unless [WithTrustedProxies] is given: a plain gin.New() trusts the
+// forwarding headers of every peer.
 func WithEngine(engine *gin.Engine) Option {
 	return func(conf *Config) {
 		conf.engine = engine
@@ -191,8 +197,8 @@ func WithDefaultMiddleware() Option {
 
 // WithTrustedProxies sets the uniform trusted-proxy policy for ClientIP:
 // X-Forwarded-For is honored only when the direct peer is inside the given
-// IPs/CIDRs, and an empty list ignores forwarding headers entirely (gin's
-// default trusts every peer). gin also consults X-Real-IP when X-Forwarded-For
+// IPs/CIDRs, and an empty list ignores forwarding headers entirely, which is
+// the default for an engine the adapter creates. gin also consults X-Real-IP when X-Forwarded-For
 // yields nothing, and does not accept blank or bracketed entries. Invalid
 // entries panic at construction time.
 func WithTrustedProxies(proxies ...string) Option {
@@ -226,6 +232,7 @@ type Engine struct {
 	// answers; see installRouteFallback.
 	notFound    *httpx.MiddlewareFallback
 	notAllowed  *httpx.MiddlewareFallback
+	noRoute     gin.HandlerFunc
 	lifecycleMu sync.Mutex
 	ln          net.Listener
 	started     atomic.Bool
@@ -289,7 +296,8 @@ func (e *Engine) installRouteFallback() {
 	e.notAllowed = httpx.NewMiddlewareFallback(e.chain,
 		staticLeaf(httpx.NewError(http.StatusMethodNotAllowed, 0,
 			http.StatusText(http.StatusMethodNotAllowed), nil)))
-	e.engine.NoRoute(e.fallbackHandler(e.notFound))
+	e.noRoute = e.fallbackHandler(e.notFound)
+	e.engine.NoRoute(e.noRoute)
 	e.engine.NoMethod(e.fallbackHandler(e.notAllowed))
 }
 
@@ -317,6 +325,8 @@ func (e *Engine) fallbackHandler(fb *httpx.MiddlewareFallback) gin.HandlerFunc {
 		// Reset gin's pre-set 404/405 status so middleware sees 200 and a silent
 		// ErrorHandler falls back to err's status rather than fallbackStatus.
 		gc.Status(http.StatusOK)
+		// gin leaves the parameters of the branches it tried and gave up on.
+		gc.Params = nil
 		err := fb.Handler()(newGinContext(gc))
 		if gc.Writer.Written() {
 			return
@@ -356,6 +366,7 @@ func (e *Engine) Group(prefix string, m ...httpx.Middleware) httpx.Router {
 	return &Router{
 		group:       e.engine.Group(prefix),
 		errHandler:  e.errHandler,
+		noRoute:     e.noRoute,
 		chain:       sub,
 		maxBodySize: e.maxBodySize,
 	}

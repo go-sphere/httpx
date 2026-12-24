@@ -345,6 +345,11 @@ func (r *Router) toEchoHandler(h httpx.Handler) echo.HandlerFunc {
 	h = r.chain.Compose(h)
 	return func(ec echo.Context) error {
 		ctx := newEchoContext(ec, r.wildcards)
+		if !ctx.paramsFillOneSegment() {
+			// Answered as if echo had matched nothing.
+			ec.SetParamNames()
+			return echo.ErrNotFound
+		}
 		orig := ec.Request()
 		defer func() { removeReplacedMultipartForm(orig, ec.Request()) }()
 		err := httpx.LimitRequestBody(ec.Response(), ec.Request(), r.maxBodySize)

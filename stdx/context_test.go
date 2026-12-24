@@ -590,6 +590,20 @@ func TestBindQueryURIHeader(t *testing.T) {
 
 // No Bind* call validates: a `binding` tag is inert on every source, so an
 // absent field decodes to its zero value instead of failing the request.
+// A key with an unclosed bracket comes from the client, so it is a 400.
+func TestBindQueryMalformedKeyIsBadRequest(t *testing.T) {
+	engine, r := newTestEngine(t)
+	r.GET("/x", func(ctx httpx.Context) error {
+		var dst struct {
+			A []string `query:"a"`
+		}
+		return ctx.BindQuery(&dst)
+	})
+	if rec := serve(engine, getReq("/x?a[=1")); rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%q, want 400", rec.Code, rec.Body.String())
+	}
+}
+
 func TestBindDoesNotValidateOnAnySource(t *testing.T) {
 	type need struct {
 		V string `query:"v" uri:"v" header:"X-V" form:"v" binding:"required"`

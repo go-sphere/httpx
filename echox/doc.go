@@ -49,6 +49,11 @@
 //   - Echo has no named wildcards; the adapter rewrites /files/*name to echo's
 //     anonymous form and keeps Param("name"), BindURI and FullPath reporting
 //     the name and pattern each method registered.
+//   - Echo lets a parameter at the end of a pattern match several segments; the
+//     adapter answers such a request 404. A wildcard route that would match it
+//     instead (/x/*rest next to /x/:id) is not tried.
+//   - A net/http middleware that answers while next is still running, such as
+//     http.TimeoutHandler, is not supported; see [AdaptStdMiddleware].
 //   - Implements httpx.Flusher, httpx.Streamer, httpx.ResponseHeaderEditor,
 //     httpx.StdHandlerMounter and httpx.TestRequester.
 //   - httpx middleware runs inside every UseNative layer on the same scope,

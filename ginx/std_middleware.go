@@ -1,15 +1,20 @@
 package ginx
 
 import (
+	"bufio"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-sphere/httpx"
 )
 
+// queryOverrideKey marks a context whose request got another query from the
+// chain below, after gin may have cached the old one.
 const queryOverrideKey = "httpx.ginx.queryOverride"
 
 // AdaptStdMiddleware wraps a plain net/http middleware
@@ -23,6 +28,12 @@ const queryOverrideKey = "httpx.ginx.queryOverride"
 // The middleware writes with net/http semantics: WriteHeader commits the
 // response, where gin's own writer only records the status for the first body
 // write.
+//
+// The chain below runs on a copy of the *gin.Context, as gin.Context.Copy makes
+// it, so a handler that outlives the middleware (http.TimeoutHandler returns
+// while it is still running) never touches a context gin has reused. When the
+// handler finished first, its request, keys, errors and status are carried back;
+// a native Abort or SetSameSite made on one side is not seen on the other.
 func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middleware {
 	if middleware == nil {
 		return func(next httpx.Handler) httpx.Handler { return next }
@@ -33,53 +44,64 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 			if !ok {
 				return errors.New("AdaptStdMiddleware: gin context type error")
 			}
+			origReq, origWriter := gc.Request, gc.Writer
+			child := gc.Copy()
+			child.Errors, child.Accepted = slices.Clip(gc.Errors), gc.Accepted
+			// Read here, not when the continuation starts: by then a timed-out
+			// middleware may have returned and gin reused the writer.
+			state := stdWriterBridge{status: origWriter.Status(), size: max(origWriter.Size(), 0), wroteHeader: origWriter.Written()}
+			// The continuation's result, guarded because a middleware may run it
+			// on another goroutine; the last run wins.
 			var (
-				mu       sync.Mutex
-				timedOut bool
-				nextErr  error
+				mu        sync.Mutex
+				completed bool
+				timedOut  bool
+				result    error
 			)
-			origReq := gc.Request
-			origWriter := gc.Writer
 			sw := http.ResponseWriter(stdResponseWriter{origWriter})
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				mu.Lock()
-				if timedOut {
-					mu.Unlock()
-					return
+				child.Request = r
+				if w == sw {
+					child.Writer = origWriter
+				} else {
+					bridge := state
+					bridge.target = w
+					child.Writer = &bridge
 				}
-				gc.Request = r
-				if queryChanged(origReq, r) {
-					gc.Set(queryOverrideKey, true)
-				}
-				swapped := w != sw
-				if swapped {
-					gc.Writer = newStdWriterBridge(origWriter, w)
-				}
-				mu.Unlock()
+				var err error
+				finished := false
 				defer func() {
 					mu.Lock()
-					to := timedOut
-					if !to && swapped {
-						gc.Writer = origWriter
+					merge := finished && !timedOut
+					if merge {
+						completed, result = true, err
 					}
 					mu.Unlock()
-					if to {
-						removeReplacedMultipartForm(origReq, r)
+					// Nothing else reaches child after a timeout or a panic.
+					if !merge {
+						removeReplacedMultipartForm(origReq, child.Request)
 					}
 				}()
-				err := next(ctx)
-				mu.Lock()
-				if !timedOut {
-					nextErr = err
-				}
-				mu.Unlock()
+				err = next(newGinContext(child))
+				finished = true
 			})
 			middleware(inner).ServeHTTP(sw, origReq)
 			mu.Lock()
-			timedOut = true
-			err := nextErr
+			merge, nextErr := completed, result
+			if !completed {
+				timedOut = true
+			}
 			mu.Unlock()
-			return err
+			if merge {
+				gc.Request, gc.Keys, gc.Errors, gc.Accepted = child.Request, child.Keys, child.Errors, child.Accepted
+				if queryChanged(origReq, child.Request) {
+					gc.Set(queryOverrideKey, true)
+				}
+				if !origWriter.Written() {
+					origWriter.WriteHeader(child.Writer.Status())
+				}
+			}
+			return nextErr
 		}
 	}
 }
@@ -116,35 +138,15 @@ func (w stdResponseWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// stdWriterBridge exposes a (possibly wrapped) http.ResponseWriter through
-// gin's ResponseWriter interface. Status writes are deferred like gin's own
-// writer: the header is flushed on the first body write or WriteHeaderNow.
-// The embedded original writer serves Hijack/CloseNotify/Pusher and records
-// the status so gin's finalization sees it even when no body is written.
+// stdWriterBridge exposes the http.ResponseWriter a middleware passed on
+// through gin's ResponseWriter interface, and refers to nothing of gin's. Status
+// writes are deferred like gin's own writer: the header is flushed on the first
+// body write or WriteHeaderNow.
 type stdWriterBridge struct {
-	gin.ResponseWriter
 	target      http.ResponseWriter
 	status      int
 	size        int
 	wroteHeader bool
-}
-
-func newStdWriterBridge(orig gin.ResponseWriter, target http.ResponseWriter) *stdWriterBridge {
-	status := orig.Status()
-	if status == 0 {
-		status = http.StatusOK
-	}
-	size := orig.Size()
-	if size < 0 {
-		size = 0
-	}
-	return &stdWriterBridge{
-		ResponseWriter: orig,
-		target:         target,
-		status:         status,
-		size:           size,
-		wroteHeader:    orig.Written(),
-	}
 }
 
 func (b *stdWriterBridge) Unwrap() http.ResponseWriter {
@@ -164,10 +166,6 @@ func (b *stdWriterBridge) WriteHeader(code int) {
 		return
 	}
 	b.status = code
-	// Record on the original gin writer too (it defers the actual write)
-	// so gin's finalization flushes the right status when the wrapped
-	// writer never writes a body.
-	b.ResponseWriter.WriteHeader(code)
 }
 
 func (b *stdWriterBridge) WriteHeaderNow() {
@@ -209,20 +207,49 @@ func (b *stdWriterBridge) Flush() {
 	_ = flushHTTPWriter(b.target)
 }
 
+func (b *stdWriterBridge) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(b.target).Hijack()
+	if err == nil {
+		b.wroteHeader = true
+	}
+	return conn, rw, err
+}
+
+func (b *stdWriterBridge) CloseNotify() <-chan bool {
+	if n, ok := findWriter[interface{ CloseNotify() <-chan bool }](b.target); ok {
+		return n.CloseNotify()
+	}
+	return neverClosedCloseNotify
+}
+
+func (b *stdWriterBridge) Pusher() http.Pusher {
+	p, _ := findWriter[http.Pusher](b.target)
+	return p
+}
+
+// findWriter returns the first writer in w's Unwrap chain that is a T.
+func findWriter[T any](w http.ResponseWriter) (T, bool) {
+	for w != nil {
+		if t, ok := w.(T); ok {
+			return t, true
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		w = u.Unwrap()
+	}
+	var zero T
+	return zero, false
+}
+
 func flushHTTPWriter(w http.ResponseWriter) error {
 	if w == nil {
 		return nil
 	}
-	for cur := w; cur != nil; {
-		if f, ok := cur.(http.Flusher); ok {
-			f.Flush()
-			return nil
-		}
-		u, ok := cur.(interface{ Unwrap() http.ResponseWriter })
-		if !ok {
-			break
-		}
-		cur = u.Unwrap()
+	if f, ok := findWriter[http.Flusher](w); ok {
+		f.Flush()
+		return nil
 	}
 	if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return err

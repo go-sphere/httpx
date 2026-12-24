@@ -31,12 +31,11 @@ type node struct {
 	// staticMap takes over above staticSliceMax children, where the linear
 	// scan would start to lose.
 	staticMap map[string]*node
-	// param matches one segment and binds it to paramName.
-	param     *node
-	paramName string
-	// wildcard terminates the path: it binds the remainder to wildcardName.
-	wildcard     *node
-	wildcardName string
+	// param matches one segment, wildcard the remainder of the path. The names
+	// the values bind to belong to the route, so routes may name the same
+	// position differently.
+	param    *node
+	wildcard *node
 	// routes stays nil on inner nodes, which is most of the tree.
 	routes *methodRoutes
 }
@@ -178,14 +177,10 @@ func (n *node) add(method, pattern string, r *route) {
 		case strings.HasPrefix(seg, "*"):
 			// ValidateWildcardPath has already rejected everything but a
 			// single, final wildcard, so this ends the pattern.
-			name := seg[1:]
 			if current.wildcard == nil {
 				current.wildcard = &node{}
-				current.wildcardName = name
-			} else if current.wildcardName != name {
-				panic("stdx: wildcard *" + name + " conflicts with *" + current.wildcardName + " on " + pattern)
 			}
-			r.params = append(r.params, name)
+			r.params = append(r.params, seg[1:])
 			current = current.wildcard
 		case strings.HasPrefix(seg, ":"):
 			name := seg[1:]
@@ -194,9 +189,6 @@ func (n *node) add(method, pattern string, r *route) {
 			}
 			if current.param == nil {
 				current.param = &node{}
-				current.paramName = name
-			} else if current.paramName != name {
-				panic("stdx: parameter :" + name + " conflicts with :" + current.paramName + " on " + pattern)
 			}
 			r.params = append(r.params, name)
 			current = current.param

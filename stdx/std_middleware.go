@@ -62,16 +62,22 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 			inner := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				child.req = req
 				child.rw = responseWriter{ResponseWriter: w, status: parentStatus, written: parentWritten}
-				err := next(child)
-				mu.Lock()
-				to := timedOut
-				if !to {
-					completed, result = true, err
-				}
-				mu.Unlock()
-				if to {
-					removeReplacedMultipartForm(origReq, child.req)
-				}
+				var err error
+				finished := false
+				defer func() {
+					mu.Lock()
+					merge := finished && !timedOut
+					if merge {
+						completed, result = true, err
+					}
+					mu.Unlock()
+					// Nothing else reaches child after a timeout or a panic.
+					if !merge {
+						removeReplacedMultipartForm(origReq, child.req)
+					}
+				}()
+				err = next(child)
+				finished = true
 			})
 			middleware(inner).ServeHTTP(recorder, origReq)
 			// Only a completed continuation can be merged. A timed-out continuation

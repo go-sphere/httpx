@@ -47,6 +47,12 @@
 //
 //   - The native context is *gin.Context: httpx.AsNativeContext[*gin.Context](ctx).
 //   - Named wildcards are supported directly (httpx.RouterFeatureNamedWildcard).
+//   - Routes of one method must use the same parameter name at the same
+//     position: gin panics on GET /orgs/:id next to GET /orgs/:org_id/members,
+//     which the other adapters accept.
+//   - ClientIP ignores forwarding headers unless [WithTrustedProxies] is given.
+//     An engine passed with [WithEngine] keeps its own setting, and a plain
+//     gin.New() trusts every peer.
 //   - Implements httpx.Flusher, httpx.Streamer, httpx.ResponseHeaderEditor,
 //     httpx.StdHandlerMounter and httpx.TestRequester.
 //   - Binding goes through gin's binding package; gin still runs its validator
@@ -56,7 +62,8 @@
 //     whatever the registration order.
 //   - net/http code mounted with [AdaptStdMiddleware] or HandleStd writes with
 //     net/http semantics: WriteHeader commits the response at once, where gin's
-//     writer holds the status until the first body write.
+//     writer holds the status until the first body write. The chain below
+//     [AdaptStdMiddleware] runs on a copy of the *gin.Context.
 //   - The engine starts with no gin middleware; [WithDefaultMiddleware] adds
 //     gin's Logger and Recovery.
 //   - Stop cuts connections still in flight once its context expires.

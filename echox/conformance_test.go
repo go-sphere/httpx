@@ -14,6 +14,7 @@ func TestConformance(t *testing.T) {
 		Name: "echox",
 		Caps: httpxtest.Caps{
 			Flusher:                    true,
+			MixedParamNames:            true,
 			InProcessUnknownLengthBody: true,
 			ForcedStopCutsConnections:  true,
 		},

@@ -147,6 +147,22 @@ func (c *echoContext) visitParams(fn func(name, value string)) {
 	}
 }
 
+// paramsFillOneSegment reports whether every ":name" parameter holds exactly
+// one path segment. echo lets the last one swallow the rest of the path, so
+// /users/:id also matches /users/1/posts, and accepts an empty one.
+func (c *echoContext) paramsFillOneSegment() bool {
+	names, values := c.ctx.ParamNames(), c.ctx.ParamValues()
+	for i, name := range names {
+		if name == "*" {
+			continue
+		}
+		if v := c.paramValue(values[i]); v == "" || strings.Contains(v, "/") {
+			return false
+		}
+	}
+	return true
+}
+
 // wildcardParamName reports the name the matched route's wildcard was
 // registered with, or "" when the route has no named wildcard. echo only knows
 // the parameter as "*"; every reading of the parameter set (Param, Params,
@@ -263,6 +279,11 @@ func (c *echoContext) FormValue(key string) string {
 }
 
 func (c *echoContext) MultipartForm() (*multipart.Form, error) {
+	form, err := c.parseMultipartForm()
+	return form, httpx.WrapBindError(err)
+}
+
+func (c *echoContext) parseMultipartForm() (*multipart.Form, error) {
 	req := c.ctx.Request()
 	if req.MultipartForm == nil {
 		iso := withoutRawQuery(req)
@@ -282,7 +303,8 @@ func (c *echoContext) FormFile(name string) (*multipart.FileHeader, error) {
 	if _, err := c.MultipartForm(); err != nil {
 		return nil, err
 	}
-	return c.ctx.FormFile(name)
+	header, err := c.ctx.FormFile(name)
+	return header, httpx.WrapBindError(err)
 }
 
 const maxBodyPrealloc = 4 << 20
@@ -393,6 +415,20 @@ func (c *echoContext) commitsBodyless(code int) bool {
 	return bodyless(code)
 }
 
+// dropContentLength removes a length declared for a body the handler then
+// replaced with another one, typically an error's: net/http would cut the
+// response at it. A HEAD response keeps it, having no body to disagree with.
+func (c *echoContext) dropContentLength() {
+	resp := c.ctx.Response()
+	if resp.Committed {
+		return
+	}
+	h := resp.Header()
+	if _, ok := h[echo.HeaderContentLength]; ok && c.ctx.Request().Method != http.MethodHead {
+		delete(h, echo.HeaderContentLength)
+	}
+}
+
 func (c *echoContext) JSON(code int, v any) error {
 	resp := c.ctx.Response()
 	committed := resp.Committed
@@ -413,10 +449,14 @@ func (c *echoContext) JSON(code int, v any) error {
 	if !committed && !hadType {
 		c.setContentType("application/json; charset=utf-8")
 	}
-	prev := resp.Status
+	prev, length := resp.Status, resp.Header()[echo.HeaderContentLength]
+	c.dropContentLength()
 	err := c.ctx.JSONPretty(code, v, "")
 	if committed || !resp.Committed {
 		resp.Status = prev
+	}
+	if !resp.Committed && length != nil {
+		resp.Header()[echo.HeaderContentLength] = length
 	}
 	if (committed || !resp.Committed) && !hadType {
 		resp.Header().Del(echo.HeaderContentType)
@@ -429,6 +469,7 @@ func (c *echoContext) Text(code int, s string) error {
 	// "charset=UTF-8".
 	bl := c.commitsBodyless(code)
 	c.setContentType("text/plain; charset=utf-8")
+	c.dropContentLength()
 	c.commit(code)
 	if bl {
 		return nil
@@ -449,6 +490,7 @@ func (c *echoContext) Bytes(code int, b []byte, contentType string) error {
 		}
 		// Not echo's Blob, which only labels a response nothing labelled yet.
 		c.setContentType(contentType)
+		c.dropContentLength()
 	}
 	return c.writeBody(code, b)
 }

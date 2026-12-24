@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -44,8 +45,8 @@ type Config struct {
 type Option func(*Config)
 
 // NewConfig applies opts in order and fills the defaults: server.New()
-// (with server.WithHostPorts when [WithAddr] was given) and
-// [DefaultErrorHandler]. [New] calls it; most callers pass options to New
+// (with server.WithHostPorts when [WithAddr] was given) trusting no proxy (see
+// [WithTrustedProxies]), and [DefaultErrorHandler]. [New] calls it; most callers pass options to New
 // directly.
 func NewConfig(opts ...Option) *Config {
 	conf := Config{}
@@ -57,6 +58,10 @@ func NewConfig(opts ...Option) *Config {
 			conf.engine = server.New(server.WithHostPorts(conf.addr))
 		} else {
 			conf.engine = server.New()
+		}
+		// hertz trusts every peer's forwarding headers until told otherwise.
+		if conf.clientIP == nil {
+			conf.clientIP = trustedProxyClientIP(nil)
 		}
 	}
 	if conf.errHandler == nil {
@@ -77,7 +82,9 @@ func DefaultErrorHandler(ctx context.Context, rc *app.RequestContext, err error)
 // then has no effect. [New] enables HandleMethodNotAllowed on it and replaces
 // any NoRoute/NoMethod handlers so unmatched requests are rendered by the
 // configured error handler; handlers set after New returns win. Middleware
-// already registered on engine is kept and runs outside every httpx layer.
+// already registered on engine is kept and runs outside every httpx layer, and
+// so is its client-IP setting unless [WithTrustedProxies] is given: a plain
+// server.New() trusts the forwarding headers of every peer.
 func WithEngine(engine *server.Hertz) Option {
 	return func(conf *Config) {
 		conf.engine = engine
@@ -155,19 +162,24 @@ func WithMaxBodySize(n int64) Option {
 // WithTrustedProxies sets the uniform trusted-proxy policy for ClientIP:
 // X-Forwarded-For / X-Real-IP are honored only when the direct peer is
 // inside the given IPs/CIDRs, and an empty list ignores forwarding headers
-// entirely (hertz's default trusts every peer). Blank or bracketed entries are
-// not accepted. Invalid entries panic at construction time.
+// entirely, which is the default for an engine the adapter creates. Blank or
+// bracketed entries are not accepted. Invalid entries panic at construction
+// time.
 func WithTrustedProxies(proxies ...string) Option {
 	return func(conf *Config) {
 		cidrs, err := httpx.ParseCIDRs(proxies)
 		if err != nil {
 			panic(err)
 		}
-		conf.clientIP = app.ClientIPWithOption(app.ClientIPOptions{
-			RemoteIPHeaders: []string{"X-Forwarded-For", "X-Real-IP"},
-			TrustedCIDRs:    cidrs,
-		})
+		conf.clientIP = trustedProxyClientIP(cidrs)
 	}
+}
+
+func trustedProxyClientIP(cidrs []*net.IPNet) app.ClientIP {
+	return app.ClientIPWithOption(app.ClientIPOptions{
+		RemoteIPHeaders: []string{"X-Forwarded-For", "X-Real-IP"},
+		TrustedCIDRs:    cidrs,
+	})
 }
 
 // Engine is the hertz-backed httpx.Engine returned by [New]. It also
@@ -506,8 +518,12 @@ func (e *Engine) Do(req *http.Request) (*http.Response, error) {
 
 	body := bytes.Clone(hctx.Response.Body())
 	header := make(http.Header)
-	if cl := hctx.Response.Header.Peek("Content-Length"); len(cl) > 0 {
-		header.Set("Content-Length", string(cl))
+	if cl := string(hctx.Response.Header.Peek("Content-Length")); cl != "" {
+		if len(body) > 0 {
+			// What hertz writes on the wire, whatever the handler declared.
+			cl = strconv.Itoa(len(body))
+		}
+		header.Set("Content-Length", cl)
 	}
 	// Only the headers hertz sends: its default Content-Type goes out with a
 	// non-empty body only.

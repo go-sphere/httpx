@@ -55,7 +55,15 @@ func (c ginContext) Path() string {
 	return c.ctx.Request.URL.Path
 }
 
+// unmatchedRouteKey marks a request gin matched to a route the httpx grammar
+// does not; see Router.toGinHandler. gin keeps the pattern on the context with
+// no way to clear it.
+const unmatchedRouteKey = "httpx.ginx.unmatchedRoute"
+
 func (c ginContext) FullPath() string {
+	if _, unmatched := c.ctx.Get(unmatchedRouteKey); unmatched {
+		return ""
+	}
 	return c.ctx.FullPath()
 }
 
@@ -161,7 +169,8 @@ func (c ginContext) MultipartForm() (*multipart.Form, error) {
 		defer func() { c.ctx.Request.URL = orig }()
 	}
 	// Delegate to gin so the engine's configured MaxMultipartMemory is honored.
-	return c.ctx.MultipartForm()
+	form, err := c.ctx.MultipartForm()
+	return form, httpx.WrapBindError(err)
 }
 
 func (c ginContext) FormFile(name string) (*multipart.FileHeader, error) {
@@ -171,7 +180,8 @@ func (c ginContext) FormFile(name string) (*multipart.FileHeader, error) {
 		c.ctx.Request.URL = &u
 		defer func() { c.ctx.Request.URL = orig }()
 	}
-	return c.ctx.FormFile(name)
+	header, err := c.ctx.FormFile(name)
+	return header, httpx.WrapBindError(err)
 }
 
 const maxBodyPrealloc = 4 << 20
@@ -528,6 +538,19 @@ func (c ginContext) setContentType(v []string, keep bool) {
 	h["Content-Type"] = v
 }
 
+// dropContentLength removes a length declared for a body the handler then
+// replaced with another one, typically an error's: net/http would cut the
+// response at it. A HEAD response keeps it, having no body to disagree with.
+func (c ginContext) dropContentLength() {
+	if c.ctx.Writer.Written() {
+		return
+	}
+	h := c.ctx.Writer.Header()
+	if _, ok := h["Content-Length"]; ok && c.ctx.Request.Method != http.MethodHead {
+		delete(h, "Content-Length")
+	}
+}
+
 func isInformational(code int) bool {
 	return code >= 100 && code < 200 && code != http.StatusSwitchingProtocols
 }
@@ -578,6 +601,7 @@ func (c ginContext) JSON(code int, v any) error {
 		c.ctx.Status(code)
 	}
 	c.setContentType(jsonContentType, true)
+	c.dropContentLength()
 	if bl {
 		c.commitStatus(code)
 		return nil
@@ -594,6 +618,7 @@ func (c ginContext) Text(code int, s string) error {
 		c.ctx.Status(code)
 	}
 	c.setContentType(textContentType, false)
+	c.dropContentLength()
 	if bl {
 		c.commitStatus(code)
 		return nil
@@ -615,6 +640,7 @@ func (c ginContext) Bytes(code int, b []byte, contentType string) error {
 			contentType = http.DetectContentType(b)
 		}
 		c.setContentType([]string{contentType}, false)
+		c.dropContentLength()
 	}
 	if !isInformational(code) {
 		c.ctx.Status(code)

@@ -146,11 +146,13 @@ func (c *hertzContext) FormValue(key string) string {
 }
 
 func (c *hertzContext) MultipartForm() (*multipart.Form, error) {
-	return c.ctx.MultipartForm()
+	form, err := c.ctx.MultipartForm()
+	return form, httpx.WrapBindError(err)
 }
 
 func (c *hertzContext) FormFile(name string) (*multipart.FileHeader, error) {
-	return c.ctx.FormFile(name)
+	header, err := c.ctx.FormFile(name)
+	return header, httpx.WrapBindError(err)
 }
 
 func (c *hertzContext) BodyRaw() ([]byte, error) {

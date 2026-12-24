@@ -15,6 +15,7 @@ import (
 func TestConformance(t *testing.T) {
 	suite := httpxtest.Suite{
 		Name: "fiberx",
+		Caps: httpxtest.Caps{MixedParamNames: true},
 		NewEngine: func(tb testing.TB, opts httpxtest.Options) httpx.Engine {
 			return New(conformanceOptions(opts)...)
 		},

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -154,6 +155,92 @@ func casesRouter(t *testing.T, r runner) {
 		}
 		if loc := got.Headers.Get("Location"); loc != "" {
 			t.Errorf("GET /exact/admin/: Location=%q, want empty", loc)
+		}
+	})
+
+	// ":name" fills exactly one segment, last in the pattern or not: neither an
+	// empty segment nor several match. The engine's layers see such a request
+	// as the unmatched path it is. (hertz collapses "//" before routing, so
+	// "/seg/leaf//2" is left out.)
+	t.Run("ParamFillsExactlyOneSegment", func(t *testing.T) {
+		for _, target := range []string{
+			"/seg/leaf", "/seg/leaf/", "/seg/leaf/1/", "/seg/leaf/1/2",
+			"/seg/mid//x/1", "/seg/mid/1/x/", "/seg/mid/1/2/x/3",
+		} {
+			var fullPath string
+			var params map[string]string
+			got := r.serveEngine(t, Options{}, func(engine httpx.Engine) {
+				engine.Use(func(next httpx.Handler) httpx.Handler {
+					return func(ctx httpx.Context) error {
+						fullPath, params = ctx.FullPath(), ctx.Params()
+						return next(ctx)
+					}
+				})
+				router := engine.Group("/seg")
+				handler := func(ctx httpx.Context) error { return ctx.JSON(http.StatusOK, ctx.Params()) }
+				router.GET("/leaf/:id", handler)
+				router.GET("/mid/:a/x/:b", handler)
+			}, httptest.NewRequest(http.MethodGet, "http://example.com"+target, nil))
+			if got.Status != http.StatusNotFound {
+				t.Errorf("GET %s: status=%d body=%q, want 404", target, got.Status, got.Body)
+			}
+			if fullPath != "" || len(params) != 0 {
+				t.Errorf("GET %s: the engine layer saw FullPath %q and params %v, want none", target, fullPath, params)
+			}
+		}
+	})
+
+	// Routes sharing a position may name its parameter differently, and each
+	// handler reads the names its own pattern uses.
+	t.Run("MixedParamNames", func(t *testing.T) {
+		register := func(router httpx.Router) {
+			show := func(name string) httpx.Handler {
+				return func(ctx httpx.Context) error {
+					return ctx.Text(http.StatusOK, ctx.FullPath()+" "+name+"="+ctx.Param(name)+" "+strconv.Itoa(len(ctx.Params())))
+				}
+			}
+			router.GET("/names/:id", show("id"))
+			router.GET("/names/:org_id/members", show("org_id"))
+			router.GET("/names/:org/files/*path", show("path"))
+			router.POST("/names/:other/files/*rest", show("rest"))
+		}
+		if !r.suite.Caps.MixedParamNames {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: Caps.MixedParamNames is not declared, but the routes registered", r.suite.Name)
+				}
+			}()
+			register(r.suite.NewEngine(t, Options{}).Group(""))
+			return
+		}
+		for _, tc := range []struct{ method, target, want string }{
+			{http.MethodGet, "/names/7", "/names/:id id=7 1"},
+			{http.MethodGet, "/names/7/members", "/names/:org_id/members org_id=7 1"},
+			{http.MethodGet, "/names/7/files/a/b", "/names/:org/files/*path path=a/b 2"},
+			{http.MethodPost, "/names/7/files/a/b", "/names/:other/files/*rest rest=a/b 2"},
+		} {
+			got := r.serve(t, register, httptest.NewRequest(tc.method, "http://example.com"+tc.target, nil))
+			if got.Status != http.StatusOK || got.Body != tc.want {
+				t.Errorf("%s %s: status=%d body=%q, want 200 %q", tc.method, tc.target, got.Status, got.Body, tc.want)
+			}
+		}
+	})
+
+	// A level with many static segments still finds each of them, and still
+	// falls back to its parameter.
+	t.Run("ManyStaticSiblings", func(t *testing.T) {
+		engine := r.suite.NewEngine(t, Options{})
+		router := engine.Group("/wide")
+		for i := range 20 {
+			name := "s" + strconv.Itoa(i)
+			router.GET("/"+name, func(ctx httpx.Context) error { return ctx.Text(http.StatusOK, name) })
+		}
+		router.GET("/:id", func(ctx httpx.Context) error { return ctx.Text(http.StatusOK, "param:"+ctx.Param("id")) })
+		for _, tc := range []struct{ seg, want string }{{"s0", "s0"}, {"s7", "s7"}, {"s19", "s19"}, {"s20", "param:s20"}} {
+			got := r.serveOn(t, engine, httptest.NewRequest(http.MethodGet, "http://example.com/wide/"+tc.seg, nil))
+			if got.Status != http.StatusOK || got.Body != tc.want {
+				t.Errorf("GET /wide/%s: status=%d body=%q, want 200 %q", tc.seg, got.Status, got.Body, tc.want)
+			}
 		}
 	})
 

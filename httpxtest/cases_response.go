@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -105,6 +106,63 @@ func casesResponse(t *testing.T, r runner) {
 			r.assertGolden(t, tc.register, httptest.NewRequest(http.MethodGet, "http://example.com"+tc.path, nil))
 		})
 	}
+
+	// An error replaces the response the handler had started to describe, so
+	// that response's type and length must not label the error body: a client
+	// would parse JSON as CSV, and net/http would cut it at the stale length.
+	t.Run("ErrorDropsAbandonedTypeAndLength", func(t *testing.T) {
+		for name, handler := range map[string]httpx.ErrorHandler{"default": nil, "shared": httpx.DefaultErrorHandler} {
+			got := r.serveWith(t, Options{ErrorHandler: handler}, func(router httpx.Router) {
+				router.GET("/abandoned", func(ctx httpx.Context) error {
+					ctx.SetHeader("Content-Type", "text/csv")
+					ctx.SetHeader("Content-Length", "3")
+					return httpx.NewNotFoundError("no such export")
+				})
+			}, httptest.NewRequest(http.MethodGet, "http://example.com/abandoned", nil))
+			if got.Status != http.StatusNotFound || !json.Valid([]byte(got.Body)) {
+				t.Errorf("%s handler: status=%d body=%q, want a 404 JSON body", name, got.Status, got.Body)
+			}
+			if ct := got.Headers.Get("Content-Type"); ct != "application/json; charset=utf-8" {
+				t.Errorf("%s handler: Content-Type = %q, want JSON", name, ct)
+			}
+			if cl := got.Headers.Get("Content-Length"); cl != "" && cl != strconv.Itoa(len(got.Body)) {
+				t.Errorf("%s handler: Content-Length = %s for a body of %d bytes", name, cl, len(got.Body))
+			}
+		}
+	})
+
+	// JSON, Text and Bytes know the length of what they write, so one declared
+	// earlier does not survive them. A HEAD response, which has no body, keeps
+	// the length the handler declared.
+	t.Run("BodyWritersReplaceDeclaredLength", func(t *testing.T) {
+		for name, write := range map[string]httpx.Handler{
+			"JSON":  func(ctx httpx.Context) error { return ctx.JSON(http.StatusOK, "0123456789") },
+			"Text":  func(ctx httpx.Context) error { return ctx.Text(http.StatusOK, "0123456789") },
+			"Bytes": func(ctx httpx.Context) error { return ctx.Bytes(http.StatusOK, []byte("0123456789"), "text/plain") },
+		} {
+			got := r.serve(t, func(router httpx.Router) {
+				router.GET("/length", func(ctx httpx.Context) error {
+					ctx.SetHeader("Content-Length", "3")
+					return write(ctx)
+				})
+			}, httptest.NewRequest(http.MethodGet, "http://example.com/length", nil))
+			if cl := got.Headers.Get("Content-Length"); cl != "" && cl != strconv.Itoa(len(got.Body)) || len(got.Body) < 10 {
+				t.Errorf("%s: Content-Length = %q for body %q", name, cl, got.Body)
+			}
+		}
+	})
+
+	t.Run("HeadKeepsDeclaredLength", func(t *testing.T) {
+		got := r.serve(t, func(router httpx.Router) {
+			router.HEAD("/length", func(ctx httpx.Context) error {
+				ctx.SetHeader("Content-Length", "1234")
+				return ctx.Bytes(http.StatusOK, nil, "text/plain")
+			})
+		}, httptest.NewRequest(http.MethodHead, "http://example.com/length", nil))
+		if cl := got.Headers.Get("Content-Length"); cl != "1234" {
+			t.Fatalf("Content-Length = %q on a HEAD response, want the declared 1234", cl)
+		}
+	})
 
 	// An unknown size must not become an illegal "Content-Length: -1".
 	t.Run("DataFromReaderUnknownSize", func(t *testing.T) {

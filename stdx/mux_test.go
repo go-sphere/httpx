@@ -129,15 +129,49 @@ func TestTreeRejectsDuplicateRoute(t *testing.T) {
 	root.add(http.MethodGet, "/dup", &route{pattern: "/dup"})
 }
 
-func TestTreeRejectsConflictingParamNames(t *testing.T) {
+// Two routes a request could not tell apart are duplicates whatever their
+// parameters are called.
+func TestTreeRejectsSameShapeUnderOtherNames(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"/users/:id", "/users/:name"},
+		{"/files/*path", "/files/*rest"},
+	} {
+		root := &node{}
+		root.add(http.MethodGet, pair[0], &route{pattern: pair[0]})
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s after %s did not panic", pair[1], pair[0])
+				}
+			}()
+			root.add(http.MethodGet, pair[1], &route{pattern: pair[1]})
+		}()
+	}
+}
+
+// A path no branch serves for the method reports the methods of every branch
+// that matches it, each once.
+func TestTreeAllowMergesBranches(t *testing.T) {
 	root := &node{}
-	root.add(http.MethodGet, "/users/:id", &route{pattern: "/users/:id"})
-	defer func() {
-		if recover() == nil {
-			t.Fatal("two names for the same parameter position did not panic")
-		}
-	}()
-	root.add(http.MethodGet, "/users/:name", &route{pattern: "/users/:name"})
+	for _, r := range [][2]string{
+		{http.MethodGet, "/a/new"}, {http.MethodPut, "/a/new"},
+		{http.MethodGet, "/a/:id"}, {http.MethodPost, "/a/:id"},
+		{http.MethodGet, "/a/*rest"}, {http.MethodPatch, "/a/*rest"},
+	} {
+		root.add(r[0], r[1], &route{pattern: r[1]})
+	}
+	engine, router := newTestEngine(t)
+	router.PUT("/a/new", func(httpx.Context) error { return nil })
+	router.GET("/a/:id", func(httpx.Context) error { return nil })
+	if got := serve(engine, httptest.NewRequest(http.MethodDelete, "/a/new", nil)).Header().Get("Allow"); got != "GET, PUT" {
+		t.Errorf("Allow = %q, want it sorted: %q", got, "GET, PUT")
+	}
+
+	var values []string
+	r, allow := root.match(http.MethodDelete, "/a/new", &values)
+	if want := "GET,PATCH,POST,PUT"; r != nil || joinSorted(allow) != want {
+		t.Fatalf("route=%v allow=%v, want none and %s", r, allow, want)
+	}
 }
 
 func TestRouterAndMuxValidationEdges(t *testing.T) {

@@ -12,5 +12,8 @@ type ErrorHandler func(Context, error)
 // no handler is configured, writes the same body in its framework's shape.
 func DefaultErrorHandler(ctx Context, err error) {
 	status, body := RenderError(err)
+	// JSON keeps a Content-Type already set, which would be the abandoned
+	// response's.
+	ctx.SetHeader("Content-Type", "application/json; charset=utf-8")
 	_ = ctx.JSON(status, body)
 }

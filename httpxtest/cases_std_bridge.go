@@ -1,12 +1,14 @@
 package httpxtest
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-sphere/httpx"
 )
@@ -40,6 +42,28 @@ func casesStdBridge(t *testing.T, r runner) {
 		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/late", nil))
 		if got.Status != http.StatusCreated || got.Body != "ab" || got.Headers.Get("X-Late") != "" {
 			t.Fatalf("status=%d body=%q X-Late=%q, want 201 %q and no X-Late", got.Status, got.Body, got.Headers.Get("X-Late"), "ab")
+		}
+	})
+
+	// A mounted handler that only copies into its writer has answered: an error
+	// a layer returns afterwards is not rendered over it.
+	t.Run("HandleStdCopyCommits", func(t *testing.T) {
+		got := r.serve(t, func(router httpx.Router) {
+			router.Use(func(next httpx.Handler) httpx.Handler {
+				return func(ctx httpx.Context) error {
+					if err := next(ctx); err != nil {
+						return err
+					}
+					return httpx.NewForbiddenError("too late")
+				}
+			})
+			mountStd(t, r, router, "/bridge/copy", func(w http.ResponseWriter, _ *http.Request) {
+				// Hides WriterTo, so io.Copy looks for ReaderFrom on w.
+				_, _ = io.Copy(w, struct{ io.Reader }{strings.NewReader("copied")})
+			})
+		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/copy", nil))
+		if got.Status != http.StatusOK || got.Body != "copied" {
+			t.Fatalf("status=%d body=%q, want 200 %q", got.Status, got.Body, "copied")
 		}
 	})
 
@@ -107,6 +131,100 @@ func casesStdBridge(t *testing.T, r runner) {
 		})
 		return
 	}
+
+	// A middleware may answer while next is still running, as
+	// http.TimeoutHandler does. Its answer stands: what the chain returns
+	// afterwards is not rendered.
+	t.Run("StdMiddlewareTimeoutAnswers", func(t *testing.T) {
+		running := make(chan struct{})
+		got := r.serve(t, func(router httpx.Router) {
+			router.Use(r.suite.StdMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					go next.ServeHTTP(httptest.NewRecorder(), req)
+					<-running
+					http.Error(w, "timed out", http.StatusServiceUnavailable)
+				})
+			}))
+			router.GET("/bridge/timeout", func(ctx httpx.Context) error {
+				close(running)
+				time.Sleep(20 * time.Millisecond)
+				return httpx.NewForbiddenError("too late")
+			})
+		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/timeout", nil))
+		if got.Status != http.StatusServiceUnavailable || got.Body != "timed out\n" {
+			t.Fatalf("status=%d body=%q, want 503 %q", got.Status, got.Body, "timed out\n")
+		}
+	})
+
+	// A response committed above a net/http middleware is still committed below
+	// it, whatever writer the middleware passes on.
+	t.Run("StdMiddlewareSeesEarlierCommit", func(t *testing.T) {
+		var committed bool
+		var status int
+		got := r.serve(t, func(router httpx.Router) {
+			router.Use(func(next httpx.Handler) httpx.Handler {
+				return func(ctx httpx.Context) error {
+					if err := ctx.Text(http.StatusCreated, "a"); err != nil {
+						return err
+					}
+					return next(ctx)
+				}
+			})
+			router.Use(r.suite.StdMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					next.ServeHTTP(struct{ http.ResponseWriter }{w}, req)
+				})
+			}))
+			router.GET("/bridge/committed", func(ctx httpx.Context) error {
+				committed, status = ctx.Committed(), ctx.StatusCode()
+				return httpx.NewForbiddenError("too late")
+			})
+		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/committed", nil))
+		if !committed || status != http.StatusCreated {
+			t.Errorf("the handler saw committed=%t status=%d, want true and 201", committed, status)
+		}
+		if got.Status != http.StatusCreated || got.Body != "a" {
+			t.Errorf("status=%d body=%q, want 201 %q", got.Status, got.Body, "a")
+		}
+	})
+
+	// What the chain below a net/http middleware did to the context reaches the
+	// layers above it once next returned: state, the replaced request context,
+	// the query a rewrite installed and a status set without a body.
+	t.Run("StdMiddlewareCarriesStateBack", func(t *testing.T) {
+		type key struct{}
+		var state, value any
+		var query string
+		var status int
+		got := r.serve(t, func(router httpx.Router) {
+			router.Use(func(next httpx.Handler) httpx.Handler {
+				return func(ctx httpx.Context) error {
+					ctx.Set("above", "seen")
+					err := next(ctx)
+					state, _ = ctx.Get("below")
+					value = ctx.Context().Value(key{})
+					status = ctx.StatusCode()
+					return err
+				}
+			})
+			router.Use(r.suite.StdMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					next.ServeHTTP(&ownHeaderWriter{ResponseWriter: w, header: make(http.Header)}, req)
+				})
+			}))
+			router.GET("/bridge/state", func(ctx httpx.Context) error {
+				above, _ := ctx.Get("above")
+				ctx.Set("below", above)
+				ctx.SetContext(context.WithValue(ctx.Context(), key{}, "ctx"))
+				query = ctx.Query("q")
+				ctx.Status(http.StatusAccepted)
+				return nil
+			})
+		}, httptest.NewRequest(http.MethodGet, "http://example.com/bridge/state?q=1", nil))
+		if state != "seen" || value != "ctx" || query != "1" || status != http.StatusAccepted || got.Status != http.StatusAccepted {
+			t.Fatalf("state=%v context value=%v query=%q, status %d in the layer and %d on the wire", state, value, query, status, got.Status)
+		}
+	})
 
 	// A net/http middleware that stops the chain without writing leaves the
 	// response to the layers above it: an error one of them returns is still

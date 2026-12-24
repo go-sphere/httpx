@@ -318,6 +318,11 @@ func withoutRawQuery(req *http.Request) *http.Request {
 }
 
 func (c *stdContext) MultipartForm() (*multipart.Form, error) {
+	form, err := c.parseMultipartForm()
+	return form, httpx.WrapBindError(err)
+}
+
+func (c *stdContext) parseMultipartForm() (*multipart.Form, error) {
 	if c.req.MultipartForm == nil {
 		iso := withoutRawQuery(c.req)
 		err := iso.ParseMultipartForm(defaultMultipartMemory)
@@ -338,7 +343,7 @@ func (c *stdContext) FormFile(name string) (*multipart.FileHeader, error) {
 	}
 	file, header, err := c.req.FormFile(name)
 	if err != nil {
-		return nil, err
+		return nil, httpx.WrapBindError(err)
 	}
 	_ = file.Close()
 	return header, nil
@@ -535,6 +540,19 @@ func (c *stdContext) setContentType(v []string, keep bool) {
 	h["Content-Type"] = v
 }
 
+// dropContentLength removes a length declared for a body the handler then
+// replaced with another one, typically an error's: net/http would cut the
+// response at it. A HEAD response keeps it, having no body to disagree with.
+func (c *stdContext) dropContentLength() {
+	if c.rw.written {
+		return
+	}
+	h := c.rw.Header()
+	if _, ok := h["Content-Length"]; ok && c.req.Method != http.MethodHead {
+		delete(h, "Content-Length")
+	}
+}
+
 func (c *stdContext) JSON(code int, v any) error {
 	if c.commitsBodyless(code) {
 		if _, err := json.Marshal(v); err != nil {
@@ -595,9 +613,12 @@ func (w *jsonBodyWriter) Write(p []byte) (int, error) {
 	}
 	rw := (*responseWriter)(w)
 	if !rw.written {
-		if h := rw.Header(); !hasHeaderKey(h, "Content-Type") {
+		h := rw.Header()
+		if !hasHeaderKey(h, "Content-Type") {
 			h["Content-Type"] = jsonContentType
 		}
+		// Whatever length was declared, it was for a body this one replaces.
+		delete(h, "Content-Length")
 	}
 	if _, err := rw.Write(p); err != nil {
 		return 0, err
@@ -619,6 +640,7 @@ func (c *stdContext) commitsBodyless(code int) bool {
 
 func (c *stdContext) Text(code int, s string) error {
 	c.setContentType(textContentType, false)
+	c.dropContentLength()
 	bl := c.commitsBodyless(code)
 	c.rw.WriteHeader(code)
 	if bl {
@@ -640,6 +662,7 @@ func (c *stdContext) Bytes(code int, b []byte, contentType string) error {
 			contentType = http.DetectContentType(b)
 		}
 		c.setContentType([]string{contentType}, false)
+		c.dropContentLength()
 	}
 	c.rw.WriteHeader(code)
 	if bl {

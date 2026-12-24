@@ -58,10 +58,12 @@ func NewConfig(opts ...Option) *Config {
 func DefaultErrorHandler(ctx httpx.Context, err error) {
 	status, body := httpx.RenderError(err)
 	if c, ok := ctx.(*stdContext); ok {
+		c.setContentType(jsonContentType, false)
 		c.scratch = appendErrorBody(c.scratch[:0], body)
 		_ = c.writeJSONBytes(status, c.scratch)
 		return
 	}
+	ctx.SetHeader("Content-Type", "application/json; charset=utf-8")
 	_ = ctx.JSON(status, body)
 }
 

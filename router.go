@@ -30,6 +30,13 @@ type Handler func(Context) error
 // registration entry point, so all five panic identically, with that error
 // rather than a framework's, on any other wildcard shape.
 //
+// Two routes for one method that no request could tell apart are duplicates and
+// panic, whatever their parameters are called. Routes that only share a position
+// may name its parameter differently (GET /orgs/:id and
+// GET /orgs/:org_id/members); each handler reads the names of its own pattern.
+// ginx is the exception: gin's router allows one name per position and method,
+// and panics on the second.
+//
 // Any other path syntax is unspecified: no restriction, and no promise. The
 // case that comes up is a literal colon inside a segment
 // ("/v1/reports:generate", the custom-method form google.api.http uses), and

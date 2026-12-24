@@ -17,6 +17,11 @@ import (
 // response-writer wrapping are propagated to the downstream httpx chain.
 // If the middleware responds without calling the next handler, the chain is
 // short-circuited.
+//
+// A middleware that runs next on another goroutine and returns before it, as
+// http.TimeoutHandler does, is not supported: the chain below shares echo's
+// context with it. The adapter waits for the chain to end, so no other request
+// is affected, but the timeout does not free the connection earlier.
 func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middleware {
 	if middleware == nil {
 		return func(next httpx.Handler) httpx.Handler { return next }
@@ -29,50 +34,47 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 			}
 			var (
 				mu       sync.Mutex
-				timedOut bool
+				returned bool
+				running  sync.WaitGroup
 				nextErr  error
 			)
 			resp := ec.Response()
 			origWriter := resp.Writer
-			origReq := ec.Request()
 			// Track writes that bypass echo.Response, including short circuits.
 			writer := &commitRecorder{ResponseWriter: origWriter, resp: resp}
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
-				if timedOut {
+				if returned {
 					mu.Unlock()
 					return
 				}
-				ec.SetRequest(r)
-				swapped := w != http.ResponseWriter(writer)
-				if swapped {
-					resp.Writer = w
-				}
+				running.Add(1)
 				mu.Unlock()
-				defer func() {
-					mu.Lock()
-					to := timedOut
-					if !to && swapped {
-						resp.Writer = origWriter
-					}
-					mu.Unlock()
-					if to {
-						removeReplacedMultipartForm(origReq, r)
-					}
-				}()
+				defer running.Done()
+				ec.SetRequest(r)
+				if w != http.ResponseWriter(writer) {
+					resp.Writer = w
+					defer func() { resp.Writer = origWriter }()
+				}
 				err := next(ctx)
 				mu.Lock()
-				if !timedOut {
+				defer mu.Unlock()
+				if !returned {
 					nextErr = err
 				}
-				mu.Unlock()
 			})
-			middleware(inner).ServeHTTP(writer, origReq)
+			// echo reuses ec once this function returns, so a chain the
+			// middleware left running has to end first.
+			defer func() {
+				mu.Lock()
+				returned = true
+				mu.Unlock()
+				running.Wait()
+			}()
+			middleware(inner).ServeHTTP(writer, ec.Request())
 			mu.Lock()
-			timedOut = true
-			err := nextErr
-			mu.Unlock()
-			return err
+			defer mu.Unlock()
+			return nextErr
 		}
 	}
 }

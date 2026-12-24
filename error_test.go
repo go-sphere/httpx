@@ -97,6 +97,22 @@ func TestClassifyError(t *testing.T) {
 	if status != http.StatusUnauthorized || message != http.StatusText(http.StatusUnauthorized) {
 		t.Fatalf("empty message: status=%d message=%q", status, message)
 	}
+
+	// net/http panics on a status outside three digits, so one an application
+	// error made up becomes a 500.
+	for _, invalid := range []int32{-1, 0, 99, 600, 1000} {
+		if _, status, _ := ClassifyError(NewError(invalid, 7, "", nil)); status != http.StatusInternalServerError {
+			t.Errorf("ClassifyError(status %d) = %d, want 500", invalid, status)
+		}
+	}
+}
+
+// The helpers change the status and keep the application code of what they wrap.
+func TestWithStatusKeepsTheWrappedCode(t *testing.T) {
+	err := NotFoundError(codeOnlyError{errors.New("no row")}, "gone", "for good")
+	if err.GetStatus() != http.StatusNotFound || err.GetCode() != 4041 || err.GetMessage() != "gone; for good" {
+		t.Fatalf("status=%d code=%d message=%q, want 404 4041 %q", err.GetStatus(), err.GetCode(), err.GetMessage(), "gone; for good")
+	}
 }
 
 // ParseError is the default ErrorParser in sphere/httpz, so nil must classify

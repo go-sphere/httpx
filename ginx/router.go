@@ -20,6 +20,8 @@ var _ httpx.Router = (*Router)(nil)
 type Router struct {
 	group      *gin.RouterGroup
 	errHandler ErrorHandler
+	// noRoute is the engine's answer for an unmatched path.
+	noRoute gin.HandlerFunc
 	// chain is composed into each route at registration instead of occupying a
 	// gin handler slot, so httpx middleware runs inside everything registered
 	// through UseNative. It references the engine's chain rather than copying
@@ -88,6 +90,7 @@ func (r *Router) Group(prefix string, m ...httpx.Middleware) httpx.Router {
 	return &Router{
 		group:       r.group.Group(prefix),
 		errHandler:  r.errHandler,
+		noRoute:     r.noRoute,
 		chain:       sub,
 		maxBodySize: r.maxBodySize,
 	}
@@ -195,6 +198,13 @@ func (r *Router) toGinHandler(h httpx.Handler) gin.HandlerFunc {
 	// Composed once per route, never per request.
 	h = r.chain.Compose(h)
 	return func(gc *gin.Context) {
+		if hasEmptyParam(gc.Params) {
+			// Answered as if gin had matched nothing.
+			gc.Set(unmatchedRouteKey, true)
+			gc.Status(http.StatusNotFound)
+			r.noRoute(gc)
+			return
+		}
 		ctx := newGinContext(gc)
 		orig := gc.Request
 		defer func() { removeReplacedMultipartForm(orig, gc.Request) }()
@@ -214,6 +224,19 @@ func (r *Router) toGinHandler(h httpx.Handler) gin.HandlerFunc {
 			gc.Abort()
 		}
 	}
+}
+
+// hasEmptyParam reports a ":name" parameter gin filled with an empty segment,
+// as it does for /users//posts on /users/:id/posts. A parameter fills exactly
+// one segment, so no httpx route matches such a path. A wildcard value is never
+// empty here: gin keeps its leading slash.
+func hasEmptyParam(params gin.Params) bool {
+	for _, p := range params {
+		if p.Value == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // removeReplacedMultipartForm deletes the temporary files of a multipart form

@@ -26,6 +26,7 @@ func casesRouteFallback(t *testing.T, r runner) {
 		router.POST("/items/:id", func(ctx httpx.Context) error {
 			return ctx.Text(http.StatusOK, "created")
 		})
+		router.GET("/denied", func(httpx.Context) error { return httpx.NewForbiddenError("") })
 	}
 
 	t.Run("NotFound", func(t *testing.T) {
@@ -129,6 +130,7 @@ func casesRouteFallback(t *testing.T, r runner) {
 		}{
 			{"unmatched path", "/nope", http.StatusNotFound},
 			{"wrong method", "/items/1", http.StatusMethodNotAllowed},
+			{"route error", "/denied", http.StatusForbidden},
 		} {
 			got := r.serveWith(t, Options{ErrorHandler: func(ctx httpx.Context, err error) {
 				// Reads the error and renders nothing, like a logging-only

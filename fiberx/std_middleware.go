@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/go-sphere/httpx"
 	"github.com/gofiber/fiber/v3"
@@ -40,6 +41,12 @@ import (
 // downstream to the httpx chain, while in-place mutations to other
 // *http.Request fields (such as r.Header, r.URL, or r.Body) do not write back
 // to Fiber.
+//
+// A middleware that runs next on another goroutine and returns before it, as
+// http.TimeoutHandler does, is not supported: the chain below shares fiber's
+// context with it. The adapter waits for the chain to end, so no other request
+// is affected, but the timeout does not answer the client earlier, and what the
+// chain writes meanwhile may mix with the middleware's answer.
 func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middleware {
 	if middleware == nil {
 		return func(next httpx.Handler) httpx.Handler { return next }
@@ -60,15 +67,43 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 			// layers above set, which is the discontinuity the other four
 			// adapters do not have.
 			req = req.WithContext(fc.Context())
-			var nextErr error
+			var (
+				mu       sync.Mutex
+				returned bool
+				running  sync.WaitGroup
+				nextErr  error
+			)
+			// The framework reuses the context once this function returns, so a
+			// chain the middleware left running has to end first.
+			finish := func() {
+				mu.Lock()
+				returned = true
+				mu.Unlock()
+				running.Wait()
+			}
 			base := &fiberResponseWriter{fc: fc, late: responseDecided(fc)}
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				if returned {
+					mu.Unlock()
+					return
+				}
+				running.Add(1)
+				mu.Unlock()
+				defer running.Done()
 				// net/http shares one header map down the chain: what the
 				// middleware staged is what the handlers below see, and what
 				// they set is what the middleware sees after next.
 				base.sync(false)
 				ctx.SetContext(r.Context())
-				nextErr = next(ctx)
+				err := next(ctx)
+				mu.Lock()
+				defer mu.Unlock()
+				if returned {
+					// The response is the middleware's; see finish.
+					return
+				}
+				nextErr = err
 				base.reseed()
 				if !ctx.Committed() {
 					return
@@ -81,7 +116,9 @@ func AdaptStdMiddleware(middleware func(http.Handler) http.Handler) httpx.Middle
 				}
 				replayFiberBody(fc, w, base)
 			})
+			defer finish()
 			middleware(inner).ServeHTTP(base, req)
+			finish()
 			if !base.wroteHeader && !base.late {
 				// Committing here would send an empty 200 that nothing wrote,
 				// and an error from below or above would never be rendered.

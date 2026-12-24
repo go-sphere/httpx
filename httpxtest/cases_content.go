@@ -40,6 +40,7 @@ func casesContent(t *testing.T, r runner) {
 			}
 			router.Handle(http.MethodGet, "/content", handler)
 			router.Handle(http.MethodHead, "/content", handler)
+			router.Handle(http.MethodPost, "/content", handler)
 		}, req)
 	}
 	rangeHeader := func(value string) http.Header { return http.Header{"Range": {value}} }
@@ -76,6 +77,9 @@ func casesContent(t *testing.T, r runner) {
 			if want := strconv.Itoa(len(tc.body)); got.Headers.Get("Content-Length") != want {
 				t.Errorf("Content-Length = %q, want %s", got.Headers.Get("Content-Length"), want)
 			}
+			if !closed {
+				t.Error("the content was not closed after a 206")
+			}
 		})
 	}
 
@@ -97,6 +101,10 @@ func casesContent(t *testing.T, r runner) {
 			check(t, serve(t, http.MethodGet, header), http.StatusOK, content, "")
 		})
 	}
+
+	t.Run("RangeOnOtherMethodIsIgnored", func(t *testing.T) {
+		check(t, serve(t, http.MethodPost, rangeHeader("bytes=2-4")), http.StatusOK, content, "")
+	})
 
 	t.Run("HeadHasHeadersWithoutBody", func(t *testing.T) {
 		got := serve(t, http.MethodHead, nil)

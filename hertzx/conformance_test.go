@@ -20,6 +20,7 @@ func TestConformance(t *testing.T) {
 		Caps: httpxtest.Caps{
 			NamedWildcard:              true,
 			Flusher:                    true,
+			MixedParamNames:            true,
 			InProcessUnknownLengthBody: true,
 		},
 		NewEngine: func(tb testing.TB, opts httpxtest.Options) httpx.Engine {

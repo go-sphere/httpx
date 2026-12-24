@@ -53,6 +53,13 @@
 //   - Implements httpx.Flusher (switching to a chunked body on the first
 //     flush), httpx.Streamer, httpx.ResponseHeaderEditor,
 //     httpx.StdHandlerMounter and httpx.TestRequester.
+//   - ClientIP ignores forwarding headers unless [WithTrustedProxies] is given.
+//     A server passed with [WithEngine] keeps its own setting, and a plain
+//     server.New() trusts every peer.
+//   - hertz normalizes the request path before routing, so "/a//b" reaches the
+//     route for "/a/b".
+//   - A net/http middleware that answers while next is still running, such as
+//     http.TimeoutHandler, is not supported; see [AdaptStdMiddleware].
 //   - httpx middleware runs inside every UseNative layer on the same scope,
 //     whatever the registration order.
 //   - Without WithAddr the server listens on hertz's default address (":8888").

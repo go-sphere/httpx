@@ -79,6 +79,11 @@
 //     matches its stack in registration order. A route that would have to
 //     move across such a middleware to keep its precedence panics, unless the
 //     middleware's prefix cannot match the route's path.
+//   - A panic nothing recovers ends the whole process: fasthttp, unlike
+//     net/http, does not recover per connection. Mount a recovery middleware on
+//     the engine.
+//   - A net/http middleware that answers while next is still running, such as
+//     http.TimeoutHandler, is not supported; see [AdaptStdMiddleware].
 //   - Behind AdaptStdMiddleware a streamed response (Stream, SSE, a
 //     DataFromReader body stream) keeps streaming; the middleware sees its
 //     headers but cannot transform its body.

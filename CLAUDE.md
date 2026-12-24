@@ -113,12 +113,16 @@ Matching follows `stdx`: a path matches exactly as received after decoding
 404 on all five adapters; `ginx` and `hertzx` set `RedirectTrailingSlash = false`),
 a static segment beats a parameter and a parameter beats a wildcard regardless of
 registration order, duplicate `(method, equivalent route shape)` registrations
-panic at registration time on all five adapters, and neither `HEAD` nor `OPTIONS`
+panic at registration time on all five adapters (routes that only share a
+position may name its parameter differently, except on ginx, whose router panics;
+`Caps.MixedParamNames`), and neither `HEAD` nor `OPTIONS`
 is auto-answered without an explicit route (`405` without advertising the
 unregistered method in `Allow`). fiberx gets this from its `NewConfig` defaults (`CaseSensitive`,
 `StrictRouting`, `DisableHeadAutoRegister`, `DisableDefaultContentType`,
 `UnescapePath`), `keepLiteralPlus` and
 `routeOrder`; an app passed through `fiberx.WithEngine` keeps its own config.
+gin and echo match some paths where a `:name` is empty or (echo) spans segments;
+`toGinHandler` and `toEchoHandler` answer those as unmatched paths.
 
 Adapters without named wildcards (echox, fiberx) normalize `/*name` at
 registration so `Param(name)` works (`FixWildcardPathIfNeed`,
@@ -166,6 +170,10 @@ error without blocking.
   `WithNativeErrorHandler`.
 - Each adapter's `DefaultErrorHandler` is in its native shape, so the five are
   not interchangeable.
+- `DefaultErrorHandler` sets the JSON Content-Type before `JSON`, which keeps a
+  type already set: the abandoned response's must not label the error body.
+  `JSON`, `Text` and `Bytes` drop a Content-Length set earlier, except on HEAD.
+- `FormFile` and `MultipartForm` report failures through `WrapBindError`.
 - A committed response is never overwritten by an error body. The error still
   returns up the chain, so outer layers see it.
 - `fiber.Config` is immutable after `fiber.New`. An engine passed through
@@ -192,8 +200,11 @@ error is rendered at the route, not at the failing layer.
   precedence would move it across one panics.
 - stdx has **no `UseNative`**: its `AdaptStdMiddleware` is the native form.
 - `AdaptStdMiddleware` mounts `func(http.Handler) http.Handler` on every
-  adapter. Do not reintroduce `AdaptGinMiddleware`-style bridges: a native
-  continuation would skip the composed layers.
+  adapter. On stdx and ginx the chain below it runs on its own context, so one
+  that outlives the middleware (`http.TimeoutHandler`) is safe; echox, fiberx and
+  hertzx wait for it and document the case as unsupported. Do not reintroduce
+  `AdaptGinMiddleware`-style bridges: a native continuation would skip the
+  composed layers.
 
 ### Adapter shape
 
@@ -209,7 +220,8 @@ Each adapter has:
 Shared options:
 
 - `WithAddr`.
-- `WithTrustedProxies`: an empty list ignores forwarding headers.
+- `WithTrustedProxies`: an empty list ignores forwarding headers, as does an
+  adapter-built engine without the option. `WithEngine` keeps the caller's policy.
 - `WithErrorHandler`.
 - `WithMaxBodySize(n)`: checked per route before the httpx chain runs
   (`httpx.LimitRequestBody` on net/http, buffered length on fiber/hertz); an

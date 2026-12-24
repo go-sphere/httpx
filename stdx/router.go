@@ -73,8 +73,9 @@ func (r *Router) Group(prefix string, m ...httpx.Middleware) httpx.Router {
 // Handle registers h for method (upper-cased) and path joined onto
 // BasePath, wrapped in the middleware registered so far on this scope and its
 // parents. It panics on an invalid wildcard (httpx.ValidateWildcardPath), on a
-// duplicate method and pattern, and on a parameter or wildcard whose name
-// conflicts with one already registered at the same position.
+// parameter without a name, and on a route no request could tell apart from one
+// already registered for method. Routes that share a position may name its
+// parameter differently; each handler reads the names of its own pattern.
 func (r *Router) Handle(method, path string, h httpx.Handler) {
 	if strings.TrimSpace(method) == "" {
 		panic("stdx: empty HTTP method")

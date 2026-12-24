@@ -51,6 +51,7 @@ func httpxtestSuites() []httpxtest.Suite {
 			Name: "fiberx",
 			Caps: httpxtest.Caps{
 				ForcedStopCutsConnections: false,
+				MixedParamNames:           true,
 			},
 			NewEngine: func(_ testing.TB, _ httpxtest.Options) httpx.Engine {
 				return fiberx.New()
@@ -63,6 +64,7 @@ func httpxtestSuites() []httpxtest.Suite {
 			Caps: httpxtest.Caps{
 				Flusher:                    true,
 				InProcessUnknownLengthBody: true,
+				MixedParamNames:            true,
 				ForcedStopCutsConnections:  true,
 			},
 			NewEngine: func(_ testing.TB, _ httpxtest.Options) httpx.Engine {
@@ -77,6 +79,7 @@ func httpxtestSuites() []httpxtest.Suite {
 				NamedWildcard:              true,
 				Flusher:                    true,
 				InProcessUnknownLengthBody: true,
+				MixedParamNames:            true,
 				ForcedStopCutsConnections:  false,
 			},
 			NewEngine: func(_ testing.TB, _ httpxtest.Options) httpx.Engine {
@@ -93,6 +96,7 @@ func httpxtestSuites() []httpxtest.Suite {
 				NamedWildcard:              true,
 				Flusher:                    true,
 				InProcessUnknownLengthBody: true,
+				MixedParamNames:            true,
 				ForcedStopCutsConnections:  true,
 			},
 			NewEngine: func(_ testing.TB, _ httpxtest.Options) httpx.Engine {

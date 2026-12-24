@@ -171,6 +171,56 @@ func casesRequest(t *testing.T, r runner) {
 		}
 	})
 
+	// A request without the file, or without a multipart body at all, is the
+	// client's mistake: returning the error answers 400, as for Bind*.
+	t.Run("MissingFormFileIsBadRequest", func(t *testing.T) {
+		const multipartBody = "--b\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nx\r\n--b--\r\n"
+		for _, tc := range []struct {
+			name, contentType, body, path string
+		}{
+			{"no such field", "multipart/form-data; boundary=b", multipartBody, "/file"},
+			{"not multipart, file", "application/json", "{}", "/file"},
+			{"not multipart, form", "application/json", "{}", "/form"},
+		} {
+			req := httptest.NewRequest(http.MethodPost, "http://example.com"+tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", tc.contentType)
+			got := r.serve(t, func(router httpx.Router) {
+				router.POST("/file", func(ctx httpx.Context) error {
+					_, err := ctx.FormFile("file")
+					return err
+				})
+				router.POST("/form", func(ctx httpx.Context) error {
+					_, err := ctx.MultipartForm()
+					return err
+				})
+			}, req)
+			if got.Status != http.StatusBadRequest {
+				t.Errorf("%s: status=%d body=%q, want 400", tc.name, got.Status, got.Body)
+			}
+		}
+	})
+
+	// The form is the body's alone: a query net/url rejects does not fail it,
+	// and reading it leaves the query as it was.
+	t.Run("MultipartFormLeavesQueryAlone", func(t *testing.T) {
+		const body = "--b\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nx\r\n--b--\r\n"
+		const query = "q=1&bad=%zz"
+		req := httptest.NewRequest(http.MethodPost, "http://example.com/form?"+query, strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		got := r.serve(t, func(router httpx.Router) {
+			router.POST("/form", func(ctx httpx.Context) error {
+				form, err := ctx.MultipartForm()
+				if err != nil {
+					return err
+				}
+				return ctx.Text(http.StatusOK, strings.Join(form.Value["title"], ",")+" "+ctx.Query("q")+" "+ctx.RawQuery())
+			})
+		}, req)
+		if want := "x 1 " + query; got.Status != http.StatusOK || got.Body != want {
+			t.Fatalf("status=%d body=%q, want 200 %q", got.Status, got.Body, want)
+		}
+	})
+
 	t.Run("MultipartAndFormFile", func(t *testing.T) {
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)

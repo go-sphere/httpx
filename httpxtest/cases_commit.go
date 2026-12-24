@@ -109,6 +109,7 @@ func casesCommit(t *testing.T, r runner) {
 	// Headers freeze with the status: a later SetHeader, a later SetCookie and
 	// the Content-Type a later write would have set are all dropped.
 	t.Run("PostCommitHeadersAreDropped", func(t *testing.T) {
+		var reported []string
 		got := r.serve(t, func(router httpx.Router) {
 			router.GET("/commit/headers", func(ctx httpx.Context) error {
 				if err := ctx.Text(http.StatusOK, "first"); err != nil {
@@ -116,10 +117,17 @@ func casesCommit(t *testing.T, r runner) {
 				}
 				ctx.SetHeader("X-Late", "yes")
 				ctx.SetCookie(&http.Cookie{Name: "late", Value: "yes", Path: "/"})
+				if editor, ok := httpx.AsResponseHeaderEditor(ctx); ok {
+					editor.AddHeader("X-Late", "again")
+					reported = append(editor.ResponseHeaderValues("X-Late"), editor.ResponseHeaderValues("Set-Cookie")...)
+				}
 				return ctx.Bytes(http.StatusInternalServerError, []byte("|second"), "application/json")
 			})
 		}, httptest.NewRequest(http.MethodGet, "http://example.com/commit/headers", nil))
 
+		if len(reported) != 0 {
+			t.Errorf("ResponseHeaderValues reports %q, which the client never received", reported)
+		}
 		if late := got.Headers.Get("X-Late"); late != "" {
 			t.Errorf("X-Late = %q, want it dropped", late)
 		}

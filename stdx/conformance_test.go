@@ -14,6 +14,7 @@ func TestConformance(t *testing.T) {
 		Caps: httpxtest.Caps{
 			NamedWildcard:              true,
 			Flusher:                    true,
+			MixedParamNames:            true,
 			InProcessUnknownLengthBody: true,
 			ForcedStopCutsConnections:  true,
 		},

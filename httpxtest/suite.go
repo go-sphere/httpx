@@ -55,6 +55,12 @@ type Caps struct {
 	// matches the decoded path. RequestEdges/EncodedStaticSegment checks the
 	// declaration.
 	RawPathRouting bool
+	// MixedParamNames reports that routes sharing a position may name its
+	// parameter differently, as GET /orgs/:id and GET /orgs/:org_id/members
+	// do. gin's router allows one name per position and method and panics on
+	// the second; the other adapters bind each route's own names.
+	// Router/MixedParamNames checks the declaration.
+	MixedParamNames bool
 }
 
 // Suite is what an adapter provides to run the shared cases.

@@ -212,6 +212,24 @@ func TestPooledContextIsCleanBetweenRequests(t *testing.T) {
 	}
 }
 
+// failingWriter refuses the body, as a connection the client closed does.
+type failingWriter struct{ http.ResponseWriter }
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+// The JSON encoder is reused with the pooled context and remembers a failed
+// write, so one client hanging up must not fail the responses after it.
+func TestFailedJSONWriteStaysInItsRequest(t *testing.T) {
+	engine, r := newTestEngine(t)
+	r.GET("/json", func(ctx httpx.Context) error { return ctx.JSON(http.StatusOK, 1) })
+	for range 10 {
+		engine.ServeHTTP(failingWriter{httptest.NewRecorder()}, getReq("/json"))
+		if rec := serve(engine, getReq("/json")); rec.Code != http.StatusOK || rec.Body.String() != "1" {
+			t.Fatalf("status=%d body=%q after another request's write failed, want 200 %q", rec.Code, rec.Body.String(), "1")
+		}
+	}
+}
+
 func TestDoServesInProcess(t *testing.T) {
 	engine, r := newTestEngine(t)
 	r.POST("/echo", func(ctx httpx.Context) error {

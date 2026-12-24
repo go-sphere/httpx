@@ -19,14 +19,12 @@ type RequestInfo interface {
 
 	// ClientIP returns the best-effort client IP.
 	//
-	// SECURITY: which forwarding headers (X-Forwarded-For, X-Real-IP) are
-	// trusted differs per framework by default — gin and hertz trust every
-	// peer, whereas echo (v4.16.5+), fiber and stdx ignore forwarding headers.
-	// For a uniform, spoofing-resistant policy use
-	// the adapter's WithTrustedProxies option: with it configured,
-	// X-Forwarded-For is honored only when the direct peer is inside the
-	// given CIDR list, and an empty list ignores forwarding headers
-	// entirely. Multi-hop X-Forwarded-For resolution order remains
+	// SECURITY: an engine the adapter creates ignores forwarding headers
+	// (X-Forwarded-For, X-Real-IP) and answers with the direct peer unless the
+	// adapter's WithTrustedProxies option is given; X-Forwarded-For is then
+	// honored only when that peer is inside the given CIDR list. An engine
+	// passed through WithEngine keeps its framework's policy, and a plain gin
+	// or hertz engine trusts every peer. Multi-hop X-Forwarded-For resolution order remains
 	// framework-dependent; behind a single proxy layer all adapters agree.
 	ClientIP() string
 
@@ -89,11 +87,14 @@ type FormAccess interface {
 	FormValue(key string) string
 
 	// MultipartForm returns the parsed multipart form. The returned form is
-	// owned by the request context and must not be modified by the caller.
+	// owned by the request context and must not be modified by the caller. A
+	// body that is not a well-formed multipart form is reported through
+	// WrapBindError (400, or 413 over the body limit).
 	MultipartForm() (*multipart.Form, error)
 
 	// FormFile returns the first file for the provided form field name, or an
-	// error when no file is associated with that name.
+	// error when no file is associated with that name. The error comes from
+	// WrapBindError, as MultipartForm's does.
 	FormFile(name string) (*multipart.FileHeader, error)
 }
 
@@ -184,7 +185,10 @@ type Binder interface {
 //
 // A Content-Type set with SetHeader before the write is replaced by the one the
 // method writes, except by JSON, which keeps it so a handler can answer with a
-// type such as application/problem+json.
+// type such as application/problem+json. An error handler that renders with JSON
+// therefore sets the type first, or the abandoned response's would label its
+// body. A Content-Length set earlier does not survive JSON, Text or Bytes, which
+// know the length they write, except on a HEAD request.
 type Responder interface {
 	// Status sets the HTTP status code. It does not write a body, and has no
 	// effect — and reports no error — once the response is committed.

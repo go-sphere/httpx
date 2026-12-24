@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/textproto"
 	"strings"
+
+	"github.com/go-sphere/httpx"
 )
 
 // defaultMultipartMemory matches every adapter: parse up to 32 MiB of a
@@ -224,7 +226,7 @@ func (c *Context) MultipartForm() (*multipart.Form, error) {
 	defer c.mu.Unlock()
 	c.note("MultipartForm")
 	if err := c.parseMultipart(); err != nil {
-		return nil, err
+		return nil, httpx.WrapBindError(err)
 	}
 	return c.req.MultipartForm, nil
 }
@@ -239,11 +241,11 @@ func (c *Context) FormFile(name string) (*multipart.FileHeader, error) {
 	defer c.mu.Unlock()
 	c.note("FormFile")
 	if err := c.parseMultipart(); err != nil {
-		return nil, err
+		return nil, httpx.WrapBindError(err)
 	}
 	file, header, err := c.req.FormFile(name)
 	if err != nil {
-		return nil, err
+		return nil, httpx.WrapBindError(err)
 	}
 	_ = file.Close()
 	return header, nil

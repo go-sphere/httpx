@@ -280,11 +280,13 @@ func (c fiberContext[T]) FormValue(key string) string {
 }
 
 func (c fiberContext[T]) MultipartForm() (*multipart.Form, error) {
-	return c.ctx.MultipartForm()
+	form, err := c.ctx.MultipartForm()
+	return form, httpx.WrapBindError(err)
 }
 
 func (c fiberContext[T]) FormFile(name string) (*multipart.FileHeader, error) {
-	return c.ctx.FormFile(name)
+	header, err := c.ctx.FormFile(name)
+	return header, httpx.WrapBindError(err)
 }
 
 func (c fiberContext[T]) BodyRaw() ([]byte, error) {

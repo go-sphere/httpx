@@ -108,6 +108,7 @@ func NewConfig(opts ...Option) *Config {
 // side: same status and body, reached with an httpx.Context.
 func defaultHTTPXErrorHandler(ctx httpx.Context, err error) {
 	status, body := httpx.RenderError(normalizeFiberError(err))
+	ctx.SetHeader(fiber.HeaderContentType, fiber.MIMEApplicationJSONCharsetUTF8)
 	_ = ctx.JSON(status, body)
 }
 
