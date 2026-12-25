@@ -3,7 +3,7 @@ module github.com/go-sphere/httpx/fiberx
 go 1.26.8
 
 require (
-	github.com/go-sphere/httpx v0.0.7
+	github.com/go-sphere/httpx v0.1.0-rc.1
 	github.com/gofiber/fiber/v3 v3.5.0
 	github.com/valyala/fasthttp v1.74.0
 )
