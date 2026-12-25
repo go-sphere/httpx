@@ -54,7 +54,7 @@
 //     An engine passed with [WithEngine] keeps its own setting, and a plain
 //     gin.New() trusts every peer.
 //   - Implements httpx.Flusher, httpx.Streamer, httpx.ResponseHeaderEditor,
-//     httpx.StdHandlerMounter and httpx.TestRequester.
+//     httpx.BodyLimiter, httpx.StdHandlerMounter and httpx.TestRequester.
 //   - Binding goes through gin's binding package; gin still runs its validator
 //     over `binding` tags, but the adapter drops the verdict so Bind* only
 //     reports decode failures, like every other adapter.

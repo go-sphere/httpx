@@ -84,8 +84,8 @@
 //
 // Features that not every adapter can offer are separate interfaces probed by
 // type assertion: [AsNativeContext], [AsFlusher], [AsStreamer] (with
-// [ServerSentEvents] on top), [AsResponseHeaderEditor], [MountStd] and
-// [AsTestRequester].
+// [ServerSentEvents] on top), [AsResponseHeaderEditor], [AsBodyLimiter] (used
+// through the [LimitBody] middleware), [MountStd] and [AsTestRequester].
 //
 // For unit tests of middleware and handlers without an engine, use
 // github.com/go-sphere/httpx/httpxmock. Adapter authors certify an

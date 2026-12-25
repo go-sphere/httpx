@@ -51,7 +51,7 @@
 //     httpx.AsNativeContext[*app.RequestContext](ctx).
 //   - Named wildcards are supported directly (httpx.RouterFeatureNamedWildcard).
 //   - Implements httpx.Flusher (switching to a chunked body on the first
-//     flush), httpx.Streamer, httpx.ResponseHeaderEditor,
+//     flush), httpx.Streamer, httpx.ResponseHeaderEditor, httpx.BodyLimiter,
 //     httpx.StdHandlerMounter and httpx.TestRequester.
 //   - ClientIP ignores forwarding headers unless [WithTrustedProxies] is given.
 //     A server passed with [WithEngine] keeps its own setting, and a plain

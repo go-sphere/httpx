@@ -55,3 +55,17 @@ func TestLimitRequestBody(t *testing.T) {
 		}
 	})
 }
+
+// contextWithoutLimiter hides the optional capabilities of the Context it wraps.
+type contextWithoutLimiter struct{ embeddedContext }
+
+type embeddedContext = Context
+
+func TestLimitBodyWithoutBodyLimiterFails(t *testing.T) {
+	t.Parallel()
+	called := false
+	h := LimitBody(4)(func(Context) error { called = true; return nil })
+	if err := h(contextWithoutLimiter{}); err == nil || called {
+		t.Fatalf("err = %v, next called = %v; want an error instead of an unlimited request", err, called)
+	}
+}

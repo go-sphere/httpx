@@ -21,6 +21,7 @@ var (
 	_ httpx.Streamer = (*Context)(nil)
 
 	_ httpx.ResponseHeaderEditor = (*Context)(nil)
+	_ httpx.BodyLimiter          = (*Context)(nil)
 )
 
 // Context is an in-memory httpx.Context backed by an *http.Request and a

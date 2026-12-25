@@ -150,7 +150,9 @@ Optional capabilities are separate interfaces probed by helpers:
 cannot flush is a no-op, never an error; fiberx has no flusher), `AsStreamer`
 (on fiberx the callback runs after the handler returns, outside middleware;
 behind `AdaptStdMiddleware` the stream is passed through, not replayed),
-`AsResponseHeaderEditor` (append to and read response headers), and
+`AsResponseHeaderEditor` (append to and read response headers),
+`AsBodyLimiter` (behind the `LimitBody` middleware; tightens `WithMaxBodySize`
+on one scope, never raises it), and
 `RouterFeatureProvider`. `ServerSentEvents` (`sse.go`) builds SSE on
 `Streamer`. `File` serves regular files only: `stdx`/`ginx`/`echox`/`hertzx` call
 `httpx.ServeFile` (`hertzx` after `httpx.CheckServeFile`), and `fiberx` calls

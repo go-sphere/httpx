@@ -58,7 +58,7 @@
 //   - The native context is *[Native]: httpx.AsNativeContext[*stdx.Native](ctx).
 //   - Named wildcards are supported directly (httpx.RouterFeatureNamedWildcard).
 //   - Implements httpx.Flusher (a writer that cannot flush is a no-op),
-//     httpx.Streamer, httpx.ResponseHeaderEditor, httpx.StdHandlerMounter and
+//     httpx.Streamer, httpx.ResponseHeaderEditor, httpx.BodyLimiter, httpx.StdHandlerMounter and
 //     httpx.TestRequester.
 //   - Query, form, URI and header binding use github.com/go-playground/form;
 //     JSON binding uses encoding/json. Binding decodes and does not validate.

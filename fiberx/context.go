@@ -26,6 +26,8 @@ var (
 	_ httpx.Context              = fiberContext[fiber.Ctx]{}
 	_ httpx.ResponseHeaderEditor = fiberContext[*fiber.DefaultCtx]{}
 	_ httpx.ResponseHeaderEditor = fiberContext[fiber.Ctx]{}
+	_ httpx.BodyLimiter          = fiberContext[*fiber.DefaultCtx]{}
+	_ httpx.BodyLimiter          = fiberContext[fiber.Ctx]{}
 )
 
 // The default context is a pointer, so this value fits directly into an
@@ -307,6 +309,11 @@ func (c fiberContext[T]) BodyReader() io.ReadCloser {
 		return http.NoBody
 	}
 	return httpx.NewReadCloser(bytes.NewReader(body), nil)
+}
+
+// LimitBody implements httpx.BodyLimiter.
+func (c fiberContext[T]) LimitBody(n int64) error {
+	return checkBodySize(c.ctx, n)
 }
 
 // Binder (httpx.Binder)

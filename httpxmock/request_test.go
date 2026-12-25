@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-sphere/httpx"
 	"github.com/go-sphere/httpx/httpxmock"
 )
 
@@ -279,5 +280,25 @@ func TestOptionsAndRequestAccessor(t *testing.T) {
 	}
 	if ctx.Request().Method != http.MethodGet {
 		t.Errorf("Request().Method = %q", ctx.Request().Method)
+	}
+}
+
+func TestLimitBody(t *testing.T) {
+	limited := httpx.LimitBody(4)
+	echo := func(ctx httpx.Context) error {
+		body, err := ctx.BodyRaw()
+		if err != nil {
+			return err
+		}
+		return ctx.Text(http.StatusOK, string(body))
+	}
+
+	ok := httpxmock.NewRequest(http.MethodPost, "/", strings.NewReader("1234"))
+	if err := limited(echo)(ok); err != nil || ok.BodyString() != "1234" {
+		t.Fatalf("at the limit: err = %v, body = %q", err, ok.BodyString())
+	}
+	over := httpxmock.NewRequest(http.MethodPost, "/", strings.NewReader("12345"))
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](limited(echo)(over)); !tooLarge {
+		t.Fatal("over the limit: want a *http.MaxBytesError")
 	}
 }

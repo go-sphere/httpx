@@ -55,7 +55,7 @@
 //   - A net/http middleware that answers while next is still running, such as
 //     http.TimeoutHandler, is not supported; see [AdaptStdMiddleware].
 //   - Implements httpx.Flusher, httpx.Streamer, httpx.ResponseHeaderEditor,
-//     httpx.StdHandlerMounter and httpx.TestRequester.
+//     httpx.BodyLimiter, httpx.StdHandlerMounter and httpx.TestRequester.
 //   - httpx middleware runs inside every UseNative layer on the same scope,
 //     whatever the registration order.
 //   - Errors echo raises itself (404, 405) are rendered by the configured

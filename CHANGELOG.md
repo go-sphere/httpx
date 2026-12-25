@@ -12,6 +12,12 @@
   A multi-range, malformed or `If-Range` request is served whole, and HEAD
   answers the headers without reading the content. `httpxtest` pins it on all
   five adapters (`Content`).
+- `httpx.LimitBody(n)`: a middleware that limits request bodies on one scope, so
+  that JSON routes can be held to 1 MiB on an engine whose `WithMaxBodySize` has
+  to admit large uploads. It tightens the engine limit and cannot raise it. It
+  works through the new optional interface `httpx.BodyLimiter`, which all five
+  adapters and `httpxmock` implement; a third-party `Context` without it fails
+  the request instead of serving it unlimited. `httpxtest` pins it (`LimitBody`).
 - `httpxtest.Caps.MixedParamNames`: whether routes sharing a position may name
   its parameter differently; see below. A third-party adapter whose router
   allows it has to declare it.

@@ -23,6 +23,7 @@ import (
 var (
 	_ httpx.Context              = (*stdContext)(nil)
 	_ httpx.ResponseHeaderEditor = (*stdContext)(nil)
+	_ httpx.BodyLimiter          = (*stdContext)(nil)
 )
 
 // defaultMultipartMemory mirrors gin's default: parse up to 32 MiB of a
@@ -399,6 +400,11 @@ func (c *stdContext) BodyReader() io.ReadCloser {
 		return c.req.Body
 	}
 	return http.NoBody
+}
+
+// LimitBody implements httpx.BodyLimiter.
+func (c *stdContext) LimitBody(n int64) error {
+	return httpx.LimitRequestBody(c.rw.ResponseWriter, c.req, n)
 }
 
 // Binder (httpx.Binder)

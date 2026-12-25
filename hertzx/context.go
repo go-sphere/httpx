@@ -22,6 +22,7 @@ import (
 var (
 	_ httpx.Context              = (*hertzContext)(nil)
 	_ httpx.ResponseHeaderEditor = (*hertzContext)(nil)
+	_ httpx.BodyLimiter          = (*hertzContext)(nil)
 )
 
 type hertzContext struct {
@@ -179,6 +180,11 @@ func (c *hertzContext) BodyReader() io.ReadCloser {
 		return http.NoBody
 	}
 	return httpx.NewReadCloser(bytes.NewReader(body), nil)
+}
+
+// LimitBody implements httpx.BodyLimiter.
+func (c *hertzContext) LimitBody(n int64) error {
+	return checkBodySize(c.ctx, n)
 }
 
 // Binder (httpx.Binder)

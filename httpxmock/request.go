@@ -306,6 +306,16 @@ func (c *Context) BodyReader() io.ReadCloser {
 	return lockedBodyReader{c: c}
 }
 
+// LimitBody limits the request body to n bytes, implementing
+// httpx.BodyLimiter, so a layer built on httpx.LimitBody behaves here as it
+// does on an adapter.
+func (c *Context) LimitBody(n int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.note("LimitBody")
+	return httpx.LimitRequestBody(nil, c.req, n)
+}
+
 type lockedBodyReader struct{ c *Context }
 
 func (r lockedBodyReader) Read(p []byte) (int, error) {

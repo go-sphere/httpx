@@ -25,6 +25,7 @@ import (
 var (
 	_ httpx.Context              = ginContext{}
 	_ httpx.ResponseHeaderEditor = ginContext{}
+	_ httpx.BodyLimiter          = ginContext{}
 )
 
 var queryBinder = queryBinding{}
@@ -226,6 +227,11 @@ func (c ginContext) BodyReader() io.ReadCloser {
 		return c.ctx.Request.Body
 	}
 	return http.NoBody
+}
+
+// LimitBody implements httpx.BodyLimiter.
+func (c ginContext) LimitBody(n int64) error {
+	return httpx.LimitRequestBody(c.ctx.Writer, c.ctx.Request, n)
 }
 
 // Binder (httpx.Binder)

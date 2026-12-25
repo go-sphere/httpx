@@ -50,7 +50,7 @@
 //   - Fiber has no named wildcards; the adapter rewrites /files/*name to
 //     fiber's anonymous form and keeps Param("name"), BindURI and FullPath
 //     reporting the registered name and pattern.
-//   - Implements httpx.Streamer, httpx.ResponseHeaderEditor,
+//   - Implements httpx.Streamer, httpx.ResponseHeaderEditor, httpx.BodyLimiter,
 //     httpx.StdHandlerMounter and httpx.TestRequester, but not httpx.Flusher: fiber buffers the response
 //     until the handler returns, and a Stream callback runs after that. Stream
 //     sends the status line and headers before the callback runs.

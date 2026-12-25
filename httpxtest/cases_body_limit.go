@@ -13,6 +13,7 @@ import (
 
 func init() {
 	register("BodyLimit", casesBodyLimit)
+	register("LimitBody", casesLimitBody)
 }
 
 // statusTextErrorHandler renders an error as "err:<status>", so a case can
@@ -130,6 +131,83 @@ func casesBodyLimit(t *testing.T, r runner) {
 		}, httptest.NewRequest(http.MethodPost, "http://example.com/limit/none", strings.NewReader(body)))
 		if want := fmt.Sprint(len(body)); got.Status != http.StatusOK || got.Body != want {
 			t.Fatalf("status=%d body=%q, want 200 %q", got.Status, got.Body, want)
+		}
+	})
+}
+
+// httpx.LimitBody is the per-scope form of the same limit: it applies to the
+// routes below it only, and works inside an engine-wide limit.
+func casesLimitBody(t *testing.T, r runner) {
+	const limit = 16
+	atLimit := strings.Repeat("y", limit)
+	oversized := strings.Repeat("x", 4*limit)
+	echo := func(ctx httpx.Context) error {
+		raw, err := ctx.BodyRaw()
+		if err != nil {
+			return err
+		}
+		return ctx.Text(http.StatusOK, string(raw))
+	}
+
+	for _, tc := range []struct {
+		name       string
+		engineMax  int64
+		middleware []httpx.Middleware
+		body       string
+		wantStatus int
+	}{
+		{"OverLimitIs413", 0, []httpx.Middleware{httpx.LimitBody(limit)}, oversized, http.StatusRequestEntityTooLarge},
+		{"AtLimitIsServed", 0, []httpx.Middleware{httpx.LimitBody(limit)}, atLimit, http.StatusOK},
+		{"NoLimitWhenNotPositive", 0, []httpx.Middleware{httpx.LimitBody(0)}, oversized, http.StatusOK},
+		{"TightensTheEngineLimit", 8 * limit, []httpx.Middleware{httpx.LimitBody(limit)}, oversized, http.StatusRequestEntityTooLarge},
+		{"DoesNotRaiseTheEngineLimit", limit, []httpx.Middleware{httpx.LimitBody(8 * limit)}, oversized, http.StatusRequestEntityTooLarge},
+		{"DoesNotRaiseAnOuterLimit", 0, []httpx.Middleware{httpx.LimitBody(limit), httpx.LimitBody(8 * limit)}, oversized, http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := Options{ErrorHandler: statusTextErrorHandler, MaxBodySize: tc.engineMax}
+			for _, unknownLength := range []bool{false, true} {
+				if unknownLength && !r.suite.Caps.InProcessUnknownLengthBody {
+					continue
+				}
+				req := httptest.NewRequest(http.MethodPost, "http://example.com/limited/echo", strings.NewReader(tc.body))
+				if unknownLength {
+					req.Body = io.NopCloser(strings.NewReader(tc.body))
+					req.ContentLength = -1
+				}
+				got := r.serveWith(t, opts, func(router httpx.Router) {
+					router.Group("/limited", tc.middleware...).POST("/echo", echo)
+				}, req)
+				wantBody := tc.body
+				if tc.wantStatus != http.StatusOK {
+					wantBody = fmt.Sprintf("err:%d", tc.wantStatus)
+				}
+				if got.Status != tc.wantStatus || got.Body != wantBody {
+					t.Errorf("unknown length %v: status=%d body=%q, want %d %q", unknownLength, got.Status, got.Body, tc.wantStatus, wantBody)
+				}
+			}
+		})
+	}
+
+	t.Run("DeclaredLengthOverLimitStopsTheChain", func(t *testing.T) {
+		reached := false
+		got := r.serveWith(t, Options{ErrorHandler: statusTextErrorHandler}, func(router httpx.Router) {
+			router.Group("/limited", httpx.LimitBody(limit)).POST("/echo", func(ctx httpx.Context) error {
+				reached = true
+				return ctx.NoContent(http.StatusNoContent)
+			})
+		}, httptest.NewRequest(http.MethodPost, "http://example.com/limited/echo", strings.NewReader(oversized)))
+		if got.Status != http.StatusRequestEntityTooLarge || reached {
+			t.Fatalf("status=%d, handler reached=%v; want 413 before the handler", got.Status, reached)
+		}
+	})
+
+	t.Run("OtherRoutesAreNotLimited", func(t *testing.T) {
+		got := r.serveWith(t, Options{ErrorHandler: statusTextErrorHandler}, func(router httpx.Router) {
+			router.Group("/limited", httpx.LimitBody(limit)).POST("/echo", echo)
+			router.POST("/open", echo)
+		}, httptest.NewRequest(http.MethodPost, "http://example.com/open", strings.NewReader(oversized)))
+		if got.Status != http.StatusOK || got.Body != oversized {
+			t.Fatalf("status=%d body=%q, want 200 and the whole body", got.Status, got.Body)
 		}
 	})
 }

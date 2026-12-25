@@ -22,6 +22,7 @@ import (
 var (
 	_ httpx.Context              = (*echoContext)(nil)
 	_ httpx.ResponseHeaderEditor = (*echoContext)(nil)
+	_ httpx.BodyLimiter          = (*echoContext)(nil)
 )
 
 type echoContext struct {
@@ -349,6 +350,11 @@ func (c *echoContext) BodyReader() io.ReadCloser {
 		return body
 	}
 	return http.NoBody
+}
+
+// LimitBody implements httpx.BodyLimiter.
+func (c *echoContext) LimitBody(n int64) error {
+	return httpx.LimitRequestBody(c.ctx.Response(), c.ctx.Request(), n)
 }
 
 // Binder (httpx.Binder)

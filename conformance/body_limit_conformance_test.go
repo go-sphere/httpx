@@ -132,47 +132,58 @@ func TestStreamedOversizedBodyGets413Conformance(t *testing.T) {
 		size  = 3 * limit
 		runs  = 30
 	)
+	scopes := []struct {
+		name       string
+		engineMax  int64
+		middleware []httpx.Middleware
+	}{
+		{"WithMaxBodySize", limit, nil},
+		{"LimitBody", 0, []httpx.Middleware{httpx.LimitBody(limit)}},
+		{"LimitBodyInsideWithMaxBodySize", 2 * size, []httpx.Middleware{httpx.LimitBody(limit)}},
+	}
 	for _, a := range adapters() {
-		t.Run(a.Name, func(t *testing.T) {
-			engine, addr := a.serve(t, serveConfig{maxBodySize: limit})
-			engine.Group("").POST("/upload", func(ctx httpx.Context) error {
-				raw, err := ctx.BodyRaw()
-				if err != nil {
-					return err
-				}
-				return ctx.Text(http.StatusOK, fmt.Sprint(len(raw)))
-			})
-			startServing(t, engine, addr)
+		for _, scope := range scopes {
+			t.Run(a.Name+"/"+scope.name, func(t *testing.T) {
+				engine, addr := a.serve(t, serveConfig{maxBodySize: scope.engineMax})
+				engine.Group("", scope.middleware...).POST("/upload", func(ctx httpx.Context) error {
+					raw, err := ctx.BodyRaw()
+					if err != nil {
+						return err
+					}
+					return ctx.Text(http.StatusOK, fmt.Sprint(len(raw)))
+				})
+				startServing(t, engine, addr)
 
-			// Keep-alive, as clients normally are: a request carrying
-			// Connection: close makes net/http close at once whatever the handler does.
-			transport := &http.Transport{}
-			defer transport.CloseIdleConnections()
-			client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
-			failures := 0
-			var lastErr error
-			for range runs {
-				req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/upload", io.LimitReader(zeroReader{}, size))
-				if err != nil {
-					t.Fatalf("build request: %v", err)
+				// Keep-alive, as clients normally are: a request carrying
+				// Connection: close makes net/http close at once whatever the handler does.
+				transport := &http.Transport{}
+				defer transport.CloseIdleConnections()
+				client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
+				failures := 0
+				var lastErr error
+				for range runs {
+					req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/upload", io.LimitReader(zeroReader{}, size))
+					if err != nil {
+						t.Fatalf("build request: %v", err)
+					}
+					req.ContentLength = size
+					resp, err := client.Do(req)
+					if err != nil {
+						failures++
+						lastErr = err
+						continue
+					}
+					_, _ = io.Copy(io.Discard, resp.Body)
+					_ = resp.Body.Close()
+					if resp.StatusCode != http.StatusRequestEntityTooLarge {
+						t.Fatalf("status = %d, want 413", resp.StatusCode)
+					}
 				}
-				req.ContentLength = size
-				resp, err := client.Do(req)
-				if err != nil {
-					failures++
-					lastErr = err
-					continue
+				if failures > 0 {
+					t.Fatalf("%d of %d requests failed instead of reading the 413, last: %v", failures, runs, lastErr)
 				}
-				_, _ = io.Copy(io.Discard, resp.Body)
-				_ = resp.Body.Close()
-				if resp.StatusCode != http.StatusRequestEntityTooLarge {
-					t.Fatalf("status = %d, want 413", resp.StatusCode)
-				}
-			}
-			if failures > 0 {
-				t.Fatalf("%d of %d requests failed instead of reading the 413, last: %v", failures, runs, lastErr)
-			}
-		})
+			})
+		}
 	}
 }
 
