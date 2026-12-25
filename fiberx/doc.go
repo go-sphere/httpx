@@ -81,7 +81,8 @@
 //     middleware's prefix cannot match the route's path.
 //   - A panic nothing recovers ends the whole process: fasthttp, unlike
 //     net/http, does not recover per connection. Mount a recovery middleware on
-//     the engine.
+//     the engine. http.ErrAbortHandler is the exception: it only closes the
+//     connection.
 //   - A net/http middleware that answers while next is still running, such as
 //     http.TimeoutHandler, is not supported; see [AdaptStdMiddleware].
 //   - Behind AdaptStdMiddleware a streamed response (Stream, SSE, a

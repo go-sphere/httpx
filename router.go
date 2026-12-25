@@ -11,6 +11,10 @@ import (
 // adapter to render it with the configured error handler; an error returned
 // after the response was committed does not change the response, but still
 // reaches the middleware layers above the handler as next's return value.
+//
+// A panic with http.ErrAbortHandler abandons the request on every adapter: the
+// connection is closed without an answer. Middleware that recovers panics should
+// re-panic it.
 type Handler func(Context) error
 
 // Registrar registers handlers on a router scope.

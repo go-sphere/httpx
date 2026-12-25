@@ -337,6 +337,7 @@ func settingsOf(native fiber.Ctx) *appSettings {
 // over a committed response is dropped, never rendered over it.
 func (e *Engine) routeFallback() fiber.Handler {
 	return func(ctx fiber.Ctx) error {
+		defer dropOnAbort(ctx)
 		if e.settings.unescapePath {
 			keepLiteralPlus(ctx)
 		}
@@ -373,6 +374,26 @@ func (e *Engine) routeFallback() fiber.Handler {
 		commitErrorStatus(ctx, err)
 		return nil
 	}
+}
+
+// dropOnAbort is deferred around every request to give a panic with
+// http.ErrAbortHandler the meaning it has under net/http: the connection is
+// closed without an answer. fasthttp recovers nothing, and recovery middleware
+// passes this value on by convention, so it would end the process. Any other
+// panic is not the adapter's to handle.
+func dropOnAbort(ctx fiber.Ctx) {
+	rec := recover()
+	if rec == nil {
+		return
+	}
+	if rec != http.ErrAbortHandler {
+		panic(rec)
+	}
+	// A hijacked connection is closed once its handler returns, and with
+	// HijackSetNoResponse nothing is written to it first.
+	native := ctx.RequestCtx()
+	native.HijackSetNoResponse(true)
+	native.Hijack(func(net.Conn) {})
 }
 
 // keepLiteralPlus re-routes a request whose path holds a '+' with it escaped,

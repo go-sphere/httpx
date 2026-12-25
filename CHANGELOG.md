@@ -47,6 +47,11 @@
 
 ### Fixed
 
+- `fiberx`: a panic with `http.ErrAbortHandler` closes the connection without an
+  answer, as on the other four adapters. It ended the whole process, also behind
+  a recovery middleware, because those pass this value on by convention. The
+  meaning is now part of the `Handler` contract, and `conformance` pins it on
+  all five adapters.
 - A net/http middleware that answers while the chain below it is still running,
   such as `http.TimeoutHandler` behind `AdaptStdMiddleware`, let the late
   handler use a context the framework had handed to another request, mixing
