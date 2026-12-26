@@ -292,4 +292,4 @@ Feature values are adapter declarations and can be extended in future versions.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+**httpx** is released under the MIT license. [See LICENSE](LICENSE) for details.
