@@ -9,8 +9,8 @@
 //   - github.com/go-sphere/httpx/stdx — plain net/http, no framework
 //     dependency. The reference implementation of the contract and sphere's
 //     default engine; the one to use.
-//   - github.com/go-sphere/x/httpx — ginx, echox, fiberx and hertzx, over Gin,
-//     Echo v4, Fiber v3 and Hertz. A separate module without releases, not
+//   - github.com/go-sphere/x/ginx, echox, fiberx and hertzx — over Gin, Echo v4,
+//     Fiber v3 and Hertz. Each is a separate module without releases, not
 //     actively maintained.
 //
 // Every adapter's New returns an [Engine] and accepts the same portable

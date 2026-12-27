@@ -36,7 +36,7 @@ small route tree written for this contract, pulls in no framework, and serves
 costs ~35 ns with zero allocations.
 
 Adapters over Gin, Echo, Fiber and Hertz (`ginx`, `echox`, `fiberx`, `hertzx`)
-are in [`github.com/go-sphere/x/httpx`](https://github.com/go-sphere/x/tree/master/httpx).
+are modules of [`github.com/go-sphere/x`](https://github.com/go-sphere/x/blob/master/docs/httpx-adapters.md).
 They run the same suite but are **not actively maintained** and have no releases.
 
 ### Moving from v0.1.0-rc.1 or earlier
@@ -54,7 +54,7 @@ They run the same suite but are **not actively maintained** and have no releases
   ```
 
 - `ginx`, `echox`, `fiberx`, `hertzx`: replace `github.com/go-sphere/httpx/ginx`
-  with `github.com/go-sphere/x/httpx/ginx` in imports. The versions published
+  with `github.com/go-sphere/x/ginx` in imports, and so on. The versions published
   under the old path stay available but get no updates.
 
 ## Options

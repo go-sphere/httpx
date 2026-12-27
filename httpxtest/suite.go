@@ -79,8 +79,8 @@ type Suite struct {
 	// whatever buffers that framework needs. It exists because the portable
 	// path (httpx.TestRequester) allocates an *http.Response and reads its
 	// body, which on an empty request dominates the measurement; without this
-	// hook the benchmarks measure the harness. The conformance package of
-	// github.com/go-sphere/x/httpx has one for each framework.
+	// hook the benchmarks measure the harness. The module
+	// github.com/go-sphere/x/conformance has one for each framework.
 	Dispatch func(tb testing.TB, register func(httpx.Router), req *http.Request) func()
 
 	// StdMiddleware wraps a plain net/http middleware as an httpx.Middleware,

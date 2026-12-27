@@ -25,10 +25,10 @@
   require github.com/go-sphere/httpx <this version>
   ```
 
-- `ginx`, `echox`, `fiberx` and `hertzx` moved to
-  `github.com/go-sphere/x/httpx`, with the cross-adapter tests and the benchmarks.
+- `ginx`, `echox`, `fiberx` and `hertzx` moved to `github.com/go-sphere/x`, each
+  still a module of its own, with the cross-adapter tests and the benchmarks.
   They are no longer actively maintained and get no tags; change the import
-  `github.com/go-sphere/httpx/ginx` to `github.com/go-sphere/x/httpx/ginx`. The
+  `github.com/go-sphere/httpx/ginx` to `github.com/go-sphere/x/ginx`. The
   versions published under the old paths stay available.
 
 ### Added

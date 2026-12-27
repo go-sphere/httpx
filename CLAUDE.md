@@ -22,11 +22,12 @@ One module, `github.com/go-sphere/httpx`, with one tag per release:
   middleware. Every method has a real body (no embedded interface); `Bind*`
   return `ErrBindUnsupported`.
 
-The adapters over Gin, Echo, Fiber and Hertz, the cross-adapter tests and the
-benchmarks live in `github.com/go-sphere/x/httpx`, a module of its own. They are
-not actively maintained and never hold back a change here: they stay on the
-`httpx` release they require until somebody moves them. They remain users of the
-exported API, though, and of `httpxtest`. Adding a method to a root interface
+The adapters over Gin, Echo, Fiber and Hertz are the modules `ginx`, `echox`,
+`fiberx` and `hertzx` of `github.com/go-sphere/x`; the cross-adapter tests and the
+benchmarks are in `conformance` there. They are not actively maintained and never
+hold back a change here: they stay on the `httpx` release they require until
+somebody moves them. They remain users of the exported API, though, and of
+`httpxtest`. Adding a method to a root interface
 breaks them and every third-party adapter, so prefer an optional interface.
 
 ## Commands

@@ -30,7 +30,7 @@ make golden      # records from stdx, then verifies it
 
 Update mode only writes from a source checkout. The files record what `stdx`,
 the reference adapter, answers, so read their diff as a change of the contract:
-the adapters in `github.com/go-sphere/x/httpx` are held to it once they require
+the framework adapters in `github.com/go-sphere/x` are held to it once they require
 the release that contains it.
 
 Update mode never deletes a file. When every case ran and passed, `Run` ends
