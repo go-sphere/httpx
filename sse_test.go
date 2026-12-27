@@ -1,8 +1,10 @@
 package httpx
 
 import (
+	"bytes"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -219,5 +221,65 @@ func TestSSEWriterNilAndShortWrite(t *testing.T) {
 	}
 	if err := NewSSEWriter(shortWriter{}).SendData("ping"); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("short write err = %v, want io.ErrShortWrite", err)
+	}
+}
+
+type ctxEmbed interface {
+	Context
+}
+
+type fakeStreamContext struct {
+	ctxEmbed
+	headers http.Header
+	stream  bool
+}
+
+func (f *fakeStreamContext) SetHeader(k, v string) { f.headers.Set(k, v) }
+func (f *fakeStreamContext) Stream(int, string, func(io.Writer) error) error {
+	f.stream = true
+	return nil
+}
+
+func TestSSEEdgeAndZeroAlloc(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewSSEWriter(&buf)
+
+	if err := w.Send(nil); err != nil {
+		t.Fatalf("Send(nil) err = %v", err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("Send(nil) wrote %q", buf.String())
+	}
+
+	fc := &fakeStreamContext{headers: make(http.Header)}
+	if err := ServerSentEvents(fc, nil); err == nil {
+		t.Fatal("ServerSentEvents(ctx, nil) returned nil, want error")
+	}
+	if fc.stream || len(fc.headers) != 0 {
+		t.Fatalf("ServerSentEvents(ctx, nil) touched stream=%v headers=%v", fc.stream, fc.headers)
+	}
+
+	if err := w.Send(&SSEEvent{Event: "update", Data: "a\r\nb\rc\n"}); err != nil {
+		t.Fatalf("Send err = %v", err)
+	}
+	wantEvent := "event: update\ndata: a\ndata: b\ndata: c\ndata: \n\n"
+	if buf.String() != wantEvent {
+		t.Fatalf("Send multiline = %q, want %q", buf.String(), wantEvent)
+	}
+
+	buf.Reset()
+	if err := w.Comment("x\r\ny"); err != nil {
+		t.Fatalf("Comment err = %v", err)
+	}
+	if buf.String() != ": x\n: y\n\n" {
+		t.Fatalf("Comment = %q, want %q", buf.String(), ": x\n: y\n\n")
+	}
+
+	buf.Reset()
+	if err := w.SendJSON("tick", map[string]int{"n": 7}); err != nil {
+		t.Fatalf("SendJSON err = %v", err)
+	}
+	if buf.String() != "event: tick\ndata: {\"n\":7}\n\n" {
+		t.Fatalf("SendJSON = %q", buf.String())
 	}
 }

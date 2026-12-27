@@ -69,3 +69,31 @@ func TestLimitBodyWithoutBodyLimiterFails(t *testing.T) {
 		t.Fatalf("err = %v, next called = %v; want an error instead of an unlimited request", err, called)
 	}
 }
+
+func TestLimitRequestBodyOverContentLengthSetsConnectionClose(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader("12345678901234567890"))
+	rec := httptest.NewRecorder()
+	origBody := req.Body
+
+	err := LimitRequestBody(rec, req, 10)
+	var mbe *http.MaxBytesError
+	if !errors.As(err, &mbe) || mbe.Limit != 10 {
+		t.Fatalf("LimitRequestBody err = %v, want *http.MaxBytesError{Limit: 10}", err)
+	}
+	if !req.Close {
+		t.Fatal("req.Close = false, want true")
+	}
+	if got := rec.Header().Get("Connection"); got != "close" {
+		t.Fatalf("Connection header = %q, want %q", got, "close")
+	}
+	// net/http picks how to close the connection from its own body type, so a
+	// refused request keeps the body it arrived with.
+	if req.Body != origBody {
+		t.Fatal("a refused request's body was replaced; net/http could no longer tell it is unread")
+	}
+
+	reqNilW := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader("12345678901234567890"))
+	if err := LimitRequestBody(nil, reqNilW, 10); !errors.As(err, &mbe) || !reqNilW.Close {
+		t.Fatalf("LimitRequestBody(nil, ...) err=%v close=%v, want MaxBytesError & Close=true", err, reqNilW.Close)
+	}
+}

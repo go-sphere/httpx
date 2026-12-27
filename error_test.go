@@ -265,3 +265,57 @@ func TestBodyTooLargeClassifiesAs413(t *testing.T) {
 		t.Fatalf("ParseError on classified error = %d, want 400", status)
 	}
 }
+
+type partialStatusWrapper struct {
+	status int32
+	err    error
+}
+
+func (e partialStatusWrapper) Error() string    { return e.err.Error() }
+func (e partialStatusWrapper) Unwrap() error    { return e.err }
+func (e partialStatusWrapper) GetStatus() int32 { return e.status }
+
+type partialCodeWrapper struct {
+	code int32
+	err  error
+}
+
+func (e partialCodeWrapper) Error() string  { return e.err.Error() }
+func (e partialCodeWrapper) Unwrap() error  { return e.err }
+func (e partialCodeWrapper) GetCode() int32 { return e.code }
+
+type partialMsgWrapper struct {
+	msg string
+	err error
+}
+
+func (e partialMsgWrapper) Error() string      { return e.err.Error() }
+func (e partialMsgWrapper) Unwrap() error      { return e.err }
+func (e partialMsgWrapper) GetMessage() string { return e.msg }
+
+func TestParseErrorOuterPartialWrappersOverrideInnerError(t *testing.T) {
+	inner := NewError(http.StatusBadRequest, 1001, "inner message", errors.New("boom"))
+
+	wrapped := partialMsgWrapper{
+		msg: "outer message",
+		err: partialCodeWrapper{
+			code: 2002,
+			err: partialStatusWrapper{
+				status: http.StatusTeapot,
+				err:    inner,
+			},
+		},
+	}
+
+	code, status, msg := ParseError(wrapped)
+	if code != 2002 || status != http.StatusTeapot || msg != "outer message" {
+		t.Fatalf("ParseError = (%d, %d, %q), want (2002, 418, %q)", code, status, msg, "outer message")
+	}
+
+	// Only status overridden; code and message fall back to inner Error.
+	statusOnly := partialStatusWrapper{status: http.StatusServiceUnavailable, err: inner}
+	code, status, msg = ParseError(statusOnly)
+	if code != 1001 || status != http.StatusServiceUnavailable || msg != "inner message" {
+		t.Fatalf("ParseError(statusOnly) = (%d, %d, %q), want (1001, 503, %q)", code, status, msg, "inner message")
+	}
+}
