@@ -36,7 +36,7 @@ func ServeContent(ctx Context, contentType string, size int64, r io.ReadSeeker) 
 	method := ctx.Method()
 	ctx.SetHeader("Accept-Ranges", "bytes")
 
-	start, length, status := int64(0), size, http.StatusOK
+	length, status := size, http.StatusOK
 	if value := ctx.Header("Range"); value != "" && ctx.Header("If-Range") == "" &&
 		(method == http.MethodGet || method == http.MethodHead) {
 		switch first, last, ok := parseRange(value, size); {
@@ -46,7 +46,13 @@ func ServeContent(ctx Context, contentType string, size int64, r io.ReadSeeker) 
 			closeReader()
 			return ctx.NoContent(http.StatusRequestedRangeNotSatisfiable)
 		default:
-			start, length, status = first, last-first+1, http.StatusPartialContent
+			if method == http.MethodGet {
+				if _, err := r.Seek(first, io.SeekStart); err != nil {
+					closeReader()
+					return InternalServerError(err)
+				}
+			}
+			length, status = last-first+1, http.StatusPartialContent
 			ctx.SetHeader("Content-Range", fmt.Sprintf("bytes %d-%d/%d", first, last, size))
 		}
 	}
@@ -57,10 +63,6 @@ func ServeContent(ctx Context, contentType string, size int64, r io.ReadSeeker) 
 	}
 	if status == http.StatusOK {
 		return ctx.DataFromReader(status, contentType, r, length)
-	}
-	if _, err := r.Seek(start, io.SeekStart); err != nil {
-		closeReader()
-		return InternalServerError(err)
 	}
 	body := NewReadCloser(io.LimitReader(r, length), func() error {
 		closeReader()

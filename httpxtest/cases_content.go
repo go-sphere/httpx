@@ -1,6 +1,7 @@
 package httpxtest
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -20,6 +21,11 @@ type closeTracker struct {
 
 func (c closeTracker) Read(p []byte) (int, error) { *c.read = true; return c.Reader.Read(p) }
 func (c closeTracker) Close() error               { *c.closed = true; return nil }
+
+// failingSeeker is content that cannot be positioned at the start of a range.
+type failingSeeker struct{ closeTracker }
+
+func (failingSeeker) Seek(int64, int) (int64, error) { return 0, errors.New("seek failed") }
 
 // httpx.ServeContent answers the same on every adapter: ranges, the cases it
 // serves whole, and HEAD without reading the content.
@@ -104,6 +110,27 @@ func casesContent(t *testing.T, r runner) {
 
 	t.Run("RangeOnOtherMethodIsIgnored", func(t *testing.T) {
 		check(t, serve(t, http.MethodPost, rangeHeader("bytes=2-4")), http.StatusOK, content, "")
+	})
+
+	t.Run("FailedSeekIsNotLabelledPartial", func(t *testing.T) {
+		read, closed = false, false
+		req := httptest.NewRequest(http.MethodGet, "http://example.com/content", nil)
+		req.Header.Set("Range", "bytes=2-4")
+		got := r.serve(t, func(router httpx.Router) {
+			router.GET("/content", func(ctx httpx.Context) error {
+				body := failingSeeker{closeTracker{strings.NewReader(content), &read, &closed}}
+				return httpx.ServeContent(ctx, "text/plain", int64(len(content)), body)
+			})
+		}, req)
+		if got.Status != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500", got.Status)
+		}
+		if value := got.Headers.Get("Content-Range"); value != "" {
+			t.Errorf("Content-Range = %q on the error response, want none", value)
+		}
+		if !closed {
+			t.Error("the content was not closed after a failed seek")
+		}
 	})
 
 	t.Run("HeadHasHeadersWithoutBody", func(t *testing.T) {

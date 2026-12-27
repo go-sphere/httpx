@@ -95,6 +95,8 @@
 
 ### Fixed
 
+- `ServeContent`: when seeking to the start of a range fails, the 500 response no
+  longer carries the `Content-Range` of the range it could not send.
 - `fiberx`: a panic with `http.ErrAbortHandler` closes the connection without an
   answer, as on the other four adapters. It ended the whole process, also behind
   a recovery middleware, because those pass this value on by convention. The
