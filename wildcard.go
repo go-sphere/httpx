@@ -10,13 +10,13 @@ import (
 // path segment ("/files/*name"), as the final segment. Other shapes
 // ("/a/*x/b/*y", "/foo*bar") panic at registration on gin/hertz but would
 // silently register a semantically different route on fiber; every adapter
-// calls this from every registration entry point, so all five fail loudly and
+// calls this from every registration entry point, so all of them fail loudly and
 // identically — with this error, not a framework's — at registration time.
 //
 // The anonymous wildcard ("/files/*") is rejected for the same reason: gin and
 // hertz panic on it natively while echo, fiber and stdx register it, and among
 // those three the parameter is keyed "*" on echo and fiber but "" on stdx. The
-// named form is the one for which Param, Params and BindURI agree on all five.
+// named form is the one for which Param, Params and BindURI agree everywhere.
 //
 // Only the wildcard is checked, so passing is not a portability verdict on the
 // whole path: "/files/*path:archive" satisfies this and WildcardParamName duly
@@ -48,7 +48,7 @@ func ValidateWildcardPath(path string) error {
 //
 // It is adapter-internal in practice — every adapter applies it inside its own
 // registration path, so a caller hands Router.Handle the named form
-// ("/files/*name") and reads Param("name") on all five. Do not register the
+// ("/files/*name") and reads Param("name") on any adapter. Do not register the
 // result: for a router without named wildcards it is the anonymous form, which
 // ValidateWildcardPath rejects. It stays exported for third-party adapters.
 //

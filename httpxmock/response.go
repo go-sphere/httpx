@@ -81,7 +81,7 @@ type ResponseWrite struct {
 // silently ignored rather than reported, and a later body write appends. So
 // a handler that calls JSON twice leaves the first status and both bodies.
 //
-// That is what all five adapters do, pinned by httpxtest's Commit group: every
+// That is what every adapter does, pinned by httpxtest's Commit group: every
 // one answers such a handler with 200, the header set before the first write,
 // and the two encodings concatenated.
 

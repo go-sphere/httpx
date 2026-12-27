@@ -2,5 +2,3 @@ github.com/go-playground/assert/v2 v2.2.0 h1:JvknZsQTYeFEAhQwI4qEt9cyV5ONwRHC+lY
 github.com/go-playground/assert/v2 v2.2.0/go.mod h1:VDjEfimB/XKnb+ZQfWdccd7VUvScMdVu0Titje2rxJ4=
 github.com/go-playground/form/v4 v4.3.1 h1:g25h89QehzGCKiZe9J36JIsVx+NZuz/36lCunusJALY=
 github.com/go-playground/form/v4 v4.3.1/go.mod h1:Cpe1iYJKoXb1vILRXEwxpWMGWyQuqplQ/4cvPecy+Jo=
-github.com/go-sphere/httpx v0.1.0-rc.1 h1:C2uBpVpJIwiJnWNBK05ZnOolR546cSV37ULtOP8ozmM=
-github.com/go-sphere/httpx v0.1.0-rc.1/go.mod h1:Ax1OSjws2m1bP44KFObMzPrroThH+a/8N6ACU5a2rYg=

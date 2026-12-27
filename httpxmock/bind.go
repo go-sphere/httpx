@@ -14,11 +14,9 @@ import "errors"
 // passed against it would be testing this package rather than the adapter
 // the caller ships on.
 //
-// The root module also cannot borrow the closest match. stdx decodes query,
-// form, URI and header parameters with github.com/go-playground/form, and
-// github.com/go-sphere/httpx has no third-party dependencies and keeps it
-// that way; pulling that decoder up here to serve a test helper would put it
-// in the dependency graph of every consumer of every adapter.
+// The closest match is not borrowed either. stdx decodes query, form, URI and
+// header parameters with github.com/go-playground/form; only stdx imports that
+// module, and a handler test should not depend on one adapter's binder.
 //
 // BindJSON returns this too, though encoding/json alone would cover it. The
 // alternative — one binder that works and four that do not — is worse than

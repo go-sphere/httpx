@@ -333,6 +333,8 @@ func TestClientIP(t *testing.T) {
 		{name: "EmptyHeaderFallsBackToPeer", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", want: "10.0.0.1"},
 		{name: "MalformedHopEndsTheChain", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "1.2.3.4, garbage, 10.0.0.2", want: "10.0.0.1"},
 		{name: "BlankEntriesAreSkipped", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "1.2.3.4, , 10.0.0.2", want: "1.2.3.4"},
+		{name: "EntryWithPortEndsTheChain", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "1.2.3.4:5678", want: "10.0.0.1"},
+		{name: "BracketedEntryEndsTheChain", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "[2001:db8::1]", want: "10.0.0.1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var opts []Option
@@ -364,6 +366,22 @@ func TestClientIP(t *testing.T) {
 			}
 		}()
 		New(WithTrustedProxies("not-an-ip-or-cidr"))
+	})
+
+	t.Run("XRealIPIsNeverRead", func(t *testing.T) {
+		engine, r := newTestEngine(t, WithTrustedProxies("10.0.0.0/8"))
+		var got string
+		r.GET("/ip", func(ctx httpx.Context) error {
+			got = ctx.ClientIP()
+			return nil
+		})
+		req := getReq("/ip")
+		req.RemoteAddr = "10.0.0.1:1"
+		req.Header.Set("X-Real-IP", "1.2.3.4")
+		serve(engine, req)
+		if got != "10.0.0.1" {
+			t.Fatalf("ClientIP = %q, want the peer 10.0.0.1", got)
+		}
 	})
 
 	t.Run("MultiHeaderXForwardedFor", func(t *testing.T) {

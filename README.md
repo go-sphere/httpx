@@ -1,137 +1,114 @@
 # httpx
 
-A unified HTTP framework abstraction layer for Go that provides a consistent interface across multiple popular web frameworks.
+A framework-agnostic HTTP layer for Go: handlers, middleware and routes written
+once against small interfaces, and `stdx`, a complete implementation over plain
+`net/http`.
 
-## Overview
+```sh
+go get github.com/go-sphere/httpx
+```
 
-`httpx` is designed to provide a framework-agnostic HTTP handling layer that allows you to write application logic once and run it on any supported HTTP framework.
+```go
+engine := stdx.New(stdx.WithAddr(":8080"))
+api := engine.Group("/api")
+api.GET("/users/:id", func(ctx httpx.Context) error {
+    if ctx.Param("id") == "0" {
+        return httpx.NewNotFoundError("user not found")
+    }
+    return ctx.JSON(http.StatusOK, map[string]string{"id": ctx.Param("id")})
+})
+err := engine.Start() // blocks until engine.Stop(ctx)
+```
 
-## Adapters and support levels
+| Package | What it is |
+| --- | --- |
+| `httpx` | The interfaces and the helpers every adapter shares. Imports only the standard library. |
+| `httpx/stdx` | The adapter over `net/http`: the reference for the contract and the default engine of [sphere](https://github.com/go-sphere/sphere). |
+| `httpx/httpxmock` | An in-memory `httpx.Context` for unit tests of handlers and middleware. |
+| `httpx/httpxtest` | The conformance suite an adapter runs to certify itself. |
 
-The adapters are not equals. Pick one by its support level, not by the
-framework you would otherwise reach for:
+## Adapters
 
-| Adapter | Framework | Level | Use in production |
-| --- | --- | --- | --- |
-| `stdx` | net/http | **Reference.** The complete implementation of the httpx contract and the default engine of sphere. | Yes, recommended. |
-| `ginx` | Gin | **Production.** Implements every httpx interface and optional capability, with no exceptions. | Yes. |
-| `echox` | Echo v4 | **Experimental.** Fairly complete, but not held to production standards. | Not recommended. |
-| `fiberx` | Fiber v3 | **Reference only.** Incomplete; shows how to adapt a buffering, fasthttp-based framework to httpx. | No. |
-| `hertzx` | Hertz | **Reference only.** Incomplete; shows how to adapt a buffering framework to httpx. | No. |
+**`stdx`** is the adapter to use. What its route tree accepts is the route
+grammar, and what it does is the contract. It is the standard library plus a
+small route tree written for this contract, pulls in no framework, and serves
+`Static`/`HandleStd`/std middleware with nothing to bridge; a 10-layer chain
+costs ~35 ns with zero allocations.
 
-- **`stdx`** is the standard httpx is measured against: what its route tree
-  accepts is the route grammar, and what it does is the contract. It is the
-  standard library plus a small route tree written for this contract, pulls in
-  no framework, and serves `Static`/`HandleStd`/std middleware with nothing to
-  bridge; a 10-layer chain costs ~35 ns with zero allocations.
-- **`ginx`** must match `stdx` on every interface and capability. A
-  difference between the two is a ginx bug.
-- **`echox`** runs the full shared suite, but its fixes and edge cases get less
-  scrutiny than the production adapters'.
-- **`fiberx`** and **`hertzx`** run the shared suite too, but their frameworks
-  buffer the whole response and route on fasthttp-style request objects, and
-  some behaviour is only approximated (see each package's documentation for the
-  known differences). Use them to learn how an adapter is built, not to serve
-  traffic.
+Adapters over Gin, Echo, Fiber and Hertz (`ginx`, `echox`, `fiberx`, `hertzx`)
+are in [`github.com/go-sphere/x/httpx`](https://github.com/go-sphere/x/tree/master/httpx).
+They run the same suite but are **not actively maintained** and have no releases.
 
-## Adapter options
+### Moving from v0.1.0-rc.1 or earlier
 
-Every adapter's `New` takes the same core options under the same names, so
-setup code is portable across all five:
+`stdx` used to be a module of its own, and so did the framework adapters.
+
+- `stdx`: the import path is unchanged. Remove the line
+  `github.com/go-sphere/httpx/stdx` from `go.mod` when you update `httpx`;
+  with both, the build fails with `ambiguous import`:
+
+  ```sh
+  go mod edit -droprequire=github.com/go-sphere/httpx/stdx
+  go get github.com/go-sphere/httpx@<version>
+  go mod tidy
+  ```
+
+- `ginx`, `echox`, `fiberx`, `hertzx`: replace `github.com/go-sphere/httpx/ginx`
+  with `github.com/go-sphere/x/httpx/ginx` in imports. The versions published
+  under the old path stay available but get no updates.
+
+## Options
+
+An adapter's `New` takes these options under the same names, so setup code is
+portable:
 
 | Option | Type | Notes |
 | --- | --- | --- |
-| `WithAddr(addr)` | `string` | The listen address, on all five. `ginx`/`echox`/`stdx` create the `*http.Server` if one was not supplied; `fiberx` wraps `WithListen`; `hertzx` only applies it when the adapter builds the engine. |
-| `WithErrorHandler(h)` | `httpx.ErrorHandler` | Framework-neutral, on all five. `h` is called with a real adapter-backed `httpx.Context`. |
-| `WithNativeErrorHandler(h)` | adapter's own `ErrorHandler` | `ginx` and `hertzx` only — the two frameworks whose error-handler shape the adapter installs directly. |
-| `WithTrustedProxies(...)` | `...string` | Uniform `ClientIP` policy. Without it, or with an empty list, an engine the adapter creates ignores forwarding headers; one passed through `WithEngine` keeps its own policy (a plain gin or hertz engine trusts every peer). |
-| `WithMaxBodySize(n)` | `int64` | Request body limit for routes registered through the adapter; over it is a 413 through the error handler. `n <= 0` (default) adds none, though `fiberx`/`hertzx` keep their framework's own 4 MiB limit, raised to `n` when `n` is larger. `httpx.LimitBody(n)` is a middleware that sets a tighter limit on one group. |
-| `WithEngine(e)` | native engine | Bring your own `*gin.Engine`, `*echo.Echo`, `*fiber.App`, `*server.Hertz` (`stdx` takes `WithServer(*http.Server)`). |
+| `WithAddr(addr)` | `string` | The listen address. |
+| `WithErrorHandler(h)` | `httpx.ErrorHandler` | Renders the errors handlers return. |
+| `WithTrustedProxies(...)` | `...string` | The peers whose `X-Forwarded-For` `ClientIP` believes. Without it, or with an empty list, forwarding headers are ignored. |
+| `WithMaxBodySize(n)` | `int64` | Request body limit; over it is a 413 through the error handler. `n <= 0` (default) adds none. `httpx.LimitBody(n)` is a middleware that sets a tighter limit on one group. |
 
-Two related names are *not* portable, on purpose:
-
-- `<adapter>.DefaultErrorHandler` — each adapter exports `DefaultErrorHandler`, which
-  is **that adapter's default handler in its native shape**: the value it
-  installs on the framework when you configure nothing. The five signatures
-  therefore differ (`func(*gin.Context, error)`, `echo.HTTPErrorHandler`,
-  `func(fiber.Ctx, error) error`, `func(context.Context, *app.RequestContext,
-  error)`), and for `stdx` the native shape simply *is* `httpx.ErrorHandler`,
-  because net/http has no error handler of its own to match.
-- `From<Framework>` — `ginx.FromGin`, `echox.FromEcho`, `fiberx.FromFiber`,
-  `hertzx.FromHertz` and `stdx.FromStd` build an `httpx.Context` from a native
-  one, so httpx helpers can be used from a native error handler or middleware.
-  Each takes what its framework hands you.
+`stdx` also takes `WithServer(*http.Server)` to bring your own server, and
+`stdx.FromStd` builds an `httpx.Context` from an ordinary handler's
+request and response writer.
 
 ## Testing
 
-The shared conformance suite lives in `httpxtest`. An adapter is certified on
-its own — against a recorded contract rather than against another adapter — by
-declaring its capabilities and an engine factory:
+Use `httpxmock` for a handler or middleware on its own. For a request through
+routing and binding, serve it in process with a `stdx` engine and
+`httpx.AsTestRequester`.
+
+An adapter certifies itself with `httpxtest`, against a recorded contract rather
+than against another adapter, by declaring its capabilities and an engine
+factory:
 
 ```go
 func TestConformance(t *testing.T) {
     httpxtest.Run(t, httpxtest.Suite{
-        Name: "ginx",
+        Name: "myadapter",
         Caps: httpxtest.Caps{NamedWildcard: true, Flusher: true},
         NewEngine: func(tb testing.TB, opts httpxtest.Options) httpx.Engine {
-            return ginx.New(
-                ginx.WithEngine(gin.New()),
-                ginx.WithErrorHandler(opts.ErrorHandler),
-                ginx.WithMaxBodySize(opts.MaxBodySize),
+            return myadapter.New(
+                myadapter.WithErrorHandler(opts.ErrorHandler),
+                myadapter.WithMaxBodySize(opts.MaxBodySize),
             )
         },
+        StdMiddleware: myadapter.AdaptStdMiddleware,
     })
 }
 ```
 
-A third-party adapter can import `httpxtest` and certify itself against the
-same contract as the official five: registration and routing, chain control
-flow (including how httpx layers nest inside the framework's own middleware),
-request bodies and binders, forms and uploads, and the edges —
-repeated query/header keys, unknown-length bodies, encoded paths, large
-bodies. Every capability an adapter declares in `Caps` is also checked against
-what it actually does. Each official adapter runs the suite from its own
-module, in its `conformance_test.go`. Response shape is pinned by the golden
-contracts in `httpxtest/golden/`, which every adapter compares against; see
-that directory's README for the format. Rewrite them with `make golden`, which
-records from each adapter and then verifies that all of them still agree.
-
-```bash
-make test          # every module, including each adapter's conformance run
-make golden        # rewrite and verify the shared response contracts
-(cd ginx && go test -run TestConformance -v .)
-
-# The same scenario table, measured per adapter through its own dispatcher.
-go test ./conformance -run '^$' -bench '^BenchmarkHTTPXTestSuite/adapter=ginx$' -benchmem
-```
-
-`conformance/` remains for what genuinely needs all five adapters in one
-process: the cross-framework benchmark tables and the tests that need a real
-listener. Adapter-specific behavior is tested in the
-adapter's own module (for example `ginx/middleware_test.go` for how ginx
-composes chains into gin routes, and `ginx/middleware_alloc_test.go` for the
-allocation guards).
-
-## Benchmarks
-
-[`benchmarks/BENCHMARK.md`](benchmarks/BENCHMARK.md) compares all five adapters
-against the framework they wrap — gin, echo, fiber, hertz and net/http — on the
-shared scenario table, plus a fixed-rate network run.
-
-```bash
-make bench-report   # every table in one session -> benchmarks/BENCHMARK.md
-```
-
-Numbers may only be quoted next to each other when they came out of the same
-`bench-report` run: it compiles one test binary and measures every table from
-it back to back, recording the environment and the git revision alongside. The
-per-table targets (`make bench-adapter`, `bench-suite`, `bench-native`,
-`bench-network`) are for iterating on one table, and two of their runs are two
-different environments. See [`benchmarks/README.md`](benchmarks/README.md).
+The suite covers registration and routing, chain control flow, request bodies and
+binders, forms and uploads, and the edges: repeated query and header keys,
+unknown-length bodies, encoded paths, large bodies. Every capability declared in
+`Caps` is also checked against what the adapter does. Response shape is pinned by
+the golden contracts in `httpxtest/golden/`; see that directory's README for the
+format.
 
 ## Streaming and Server-Sent Events
 
-Every official adapter implements the optional `Streamer` context capability.
+Every adapter implements the optional `Streamer` context capability.
 Use `AsStreamer` when you need raw incremental output such as NDJSON:
 
 ```go
@@ -177,17 +154,9 @@ is encoded and flushed as one unit. `ServerSentEvents` sets
 `X-Accel-Buffering: no`; stop producing as soon as a send fails or the request
 context is canceled.
 
-Streaming capability matrix:
-
-| Capability | Gin | Echo | Hertz | Fiber | net/http |
-| --- | --- | --- | --- | --- | --- |
-| `Streamer` / `ServerSentEvents` | Yes | Yes | Yes | Yes | Yes |
-| `Flusher` / `AsFlusher` | Yes | Yes | Yes | No | Yes |
-
-Fiber uses its deferred stream-writer API, so the stream callback runs after
-the handler returns and `Stream` returns `nil` immediately. In-process requests
-through `httpx.TestRequester` buffer stream writes into the final response body;
-use a real HTTP connection when testing incremental delivery or disconnects.
+`Flusher` (`AsFlusher`) is the optional interface for a handler that flushes on
+its own. An in-process request through `httpx.TestRequester` returns the final
+body; use a real connection to test incremental delivery or disconnects.
 
 ## Middleware
 
@@ -237,42 +206,19 @@ Five things to know about:
 
 ### Native middleware
 
-The framework's own middleware is registered with `UseNative`, on both `Engine`
-and `Router` in `ginx` (`gin.HandlerFunc`), `echox` (`echo.MiddlewareFunc`),
-`fiberx` (`fiber.Handler`) and `hertzx` (`app.HandlerFunc`):
-
-```go
-router.(*ginx.Router).UseNative(gin.Recovery())
-```
-
-There is no `Adapt<Framework>Middleware` any more, and there cannot be: every
-httpx layer on a scope shares a single native handler slot, so a native
-middleware wrapped as an `httpx.Middleware` would advance the framework's own
-index past that slot instead of into the httpx chain. `UseNative` was already
-the documented preference; it is now the only way.
-
-A `UseNative` layer therefore always runs *outside* everything registered with
-`Use` on the same scope, whatever the call order. On `fiberx` one extra rule
-applies: register it before the routes it should wrap, because fiber matches its
-route stack in registration order.
-
-`stdx` has no `UseNative`, deliberately. There is no framework chain to hand a
-middleware to, and net/http has no middleware type but the one
-`AdaptStdMiddleware` already takes.
+`stdx` has no framework chain to hand a middleware to, and net/http has no
+middleware type but the one `AdaptStdMiddleware` takes. The framework adapters
+have `UseNative` for the middleware of their framework; see
+[their README](https://github.com/go-sphere/x/tree/master/httpx).
 
 ### Plain net/http middleware
 
-`AdaptStdMiddleware(func(http.Handler) http.Handler) httpx.Middleware` is on all
-five adapters: context values (`ctx.Context()`), response-writer wrapping and
-short-circuiting all propagate (on `stdx`, `ginx` and `echox`, arbitrary
-`*http.Request` header/field mutations propagate as well, whereas `fiberx` and
-`hertzx` forward `context.Context` mutations while buffering non-streamed
-responses for replay).
-`func(http.Handler) http.Handler` is framework-neutral, so unlike a native
-middleware it maps directly onto the composed form.
+`AdaptStdMiddleware(func(http.Handler) http.Handler) httpx.Middleware` mounts any
+net/http middleware: context values (`ctx.Context()`), changes to the
+`*http.Request`, response-writer wrapping and short-circuiting all propagate.
 
 ```go
-router.Use(ginx.AdaptStdMiddleware(otelhttp.NewMiddleware("api")))
+router.Use(stdx.AdaptStdMiddleware(otelhttp.NewMiddleware("api")))
 ```
 
 ## Router Feature Detection

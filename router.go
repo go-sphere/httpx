@@ -31,7 +31,7 @@ type Handler func(Context) error
 // "*name" wildcard as the final segment. stdx is the reference implementation
 // — what its router accepts is what httpx promises. The wildcard rule is
 // enforced by ValidateWildcardPath, which every adapter calls from every
-// registration entry point, so all five panic identically, with that error
+// registration entry point, so all of them panic identically, with that error
 // rather than a framework's, on any other wildcard shape.
 //
 // Two routes for one method that no request could tell apart are duplicates and
@@ -44,7 +44,7 @@ type Handler func(Context) error
 // Any other path syntax is unspecified: no restriction, and no promise. The
 // case that comes up is a literal colon inside a segment
 // ("/v1/reports:generate", the custom-method form google.api.http uses), and
-// the five adapters disagree about all of it — whether the colon introduces a
+// the adapters disagree about all of it — whether the colon introduces a
 // parameter or is matched literally, whether two such routes sharing a prefix
 // register or panic, and which of them a request reaches when they do. httpx
 // neither rejects these paths nor makes them agree. A path outside the grammar

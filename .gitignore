@@ -162,17 +162,6 @@ coverage.out
 coverage.html
 coverage.txt
 
-# Benchmark working data: compiled test binaries (tens of megabytes each, kept
-# so a run can be repeated from the exact same build) and raw samples.
-#
-# benchmarks/ has its own unpublished go.mod so the directory is excluded
-# from the root module zip; results/ and bin/ remain gitignored so raw samples
-# and compiled binaries are never committed to git (`make bench-report`
-# rewrites them wholesale anyway). The reports carry their own tables, so the
-# conclusions survive without the raw output.
-benchmarks/bin/
-benchmarks/results/
-
 # macOS system files
 .DS_Store
 

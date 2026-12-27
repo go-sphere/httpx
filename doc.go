@@ -1,23 +1,17 @@
 // Package httpx defines a framework-agnostic HTTP layer: handlers,
 // middleware, routers and engines written once against these interfaces run
-// unchanged on Gin, Echo, Fiber, Hertz or plain net/http.
+// unchanged on plain net/http or on a web framework.
 //
-// This module holds only the contract and the helpers shared by every adapter;
-// it has no third-party dependencies and cannot serve requests by itself.
-// Pick an adapter module and construct its Engine. The adapters differ in
-// support level:
+// This package holds only the contract and the helpers shared by every adapter;
+// it imports nothing but the standard library and cannot serve requests by
+// itself. Construct the Engine of an adapter:
 //
 //   - github.com/go-sphere/httpx/stdx — plain net/http, no framework
 //     dependency. The reference implementation of the contract and sphere's
-//     default engine; recommended for production.
-//   - github.com/go-sphere/httpx/ginx — Gin. Production-ready; implements
-//     every interface and optional capability.
-//   - github.com/go-sphere/httpx/echox — Echo v4. Experimental: fairly
-//     complete, not recommended for production.
-//   - github.com/go-sphere/httpx/fiberx — Fiber v3. Reference only:
-//     incomplete, not for production.
-//   - github.com/go-sphere/httpx/hertzx — Hertz. Reference only: incomplete,
-//     not for production.
+//     default engine; the one to use.
+//   - github.com/go-sphere/x/httpx — ginx, echox, fiberx and hertzx, over Gin,
+//     Echo v4, Fiber v3 and Hertz. A separate module without releases, not
+//     actively maintained.
 //
 // Every adapter's New returns an [Engine] and accepts the same portable
 // options: WithAddr, WithErrorHandler, WithTrustedProxies and WithMaxBodySize.

@@ -38,11 +38,11 @@
 // Response shape is checked against the golden contracts embedded in this
 // package, so the suite states what a response must look like instead of
 // asserting that the adapters agree with each other. Set HTTPX_UPDATE_GOLDEN=1
-// to rewrite them from a source checkout, then run the suite for every adapter
-// to confirm they all still match. A full, passing run also fails on an
-// embedded golden file that no case produces. The package is deliberately importable from
-// outside this repository, so a third-party adapter can certify itself against
-// the same contract as the official five.
+// to rewrite them from a source checkout, which `make golden` does from stdx. A
+// full, passing run also fails on an embedded golden file that no case
+// produces. The package is deliberately importable from outside this
+// repository, so a third-party adapter can certify itself against the same
+// contract as stdx.
 //
 // To unit-test an application's own middleware or handlers, use
 // github.com/go-sphere/httpx/httpxmock instead; this package is for adapter

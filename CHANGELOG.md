@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### One module
+
+- `stdx` is now a package of `github.com/go-sphere/httpx` instead of a module of
+  its own. Its import path and API are unchanged. **Remove
+  `github.com/go-sphere/httpx/stdx` from `go.mod` when updating `httpx`**; a
+  `go.mod` with both fails to build with `ambiguous import`. The module gains one
+  dependency, `github.com/go-playground/form/v4`, which only `stdx` imports.
+
+  Before:
+
+  ```
+  require (
+      github.com/go-sphere/httpx v0.1.0-rc.1
+      github.com/go-sphere/httpx/stdx v0.1.0-rc.1
+  )
+  ```
+
+  After:
+
+  ```
+  require github.com/go-sphere/httpx <this version>
+  ```
+
+- `ginx`, `echox`, `fiberx` and `hertzx` moved to
+  `github.com/go-sphere/x/httpx`, with the cross-adapter tests and the benchmarks.
+  They are no longer actively maintained and get no tags; change the import
+  `github.com/go-sphere/httpx/ginx` to `github.com/go-sphere/x/httpx/ginx`. The
+  versions published under the old paths stay available.
+
 ### Added
 
 - `httpx.ServeContent(ctx, contentType, size, r)`: answers GET and HEAD for

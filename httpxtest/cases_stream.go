@@ -18,8 +18,8 @@ func init() {
 }
 
 // Streaming and SSE under in-process dispatch: the final response must match on
-// every adapter. Incremental *delivery* needs a real connection and stays in the
-// conformance module.
+// every adapter. Incremental *delivery* needs a real connection and stays in
+// each adapter's own tests.
 func casesStream(t *testing.T, r runner) {
 	t.Run("StreamBuffered", func(t *testing.T) {
 		got := r.serve(t, func(router httpx.Router) {

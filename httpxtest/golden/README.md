@@ -25,12 +25,13 @@ bug — they stay as inline assertions in the case code.
 To rewrite the files after an intended change:
 
 ```sh
-make golden      # records from every adapter, then verifies all of them
+make golden      # records from stdx, then verifies it
 ```
 
-Update mode only writes from a source checkout. After rewriting, the same
-target runs the suite for every adapter *without* the variable, so a change
-that only one adapter agrees with still fails.
+Update mode only writes from a source checkout. The files record what `stdx`,
+the reference adapter, answers, so read their diff as a change of the contract:
+the adapters in `github.com/go-sphere/x/httpx` are held to it once they require
+the release that contains it.
 
 Update mode never deletes a file. When every case ran and passed, `Run` ends
 with a `GoldenFilesInUse` subtest that fails on any file here (other than this

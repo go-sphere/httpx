@@ -19,7 +19,7 @@ func init() {
 
 // Request-side cases: bodies, the five binders, forms and uploads. Each
 // framework has its own body reader and binder, so these belong in the shared
-// suite rather than in the conformance module.
+// suite rather than in one adapter's tests.
 func casesRequest(t *testing.T, r runner) {
 	t.Run("BodyRaw", func(t *testing.T) {
 		r.assertGolden(t, func(router httpx.Router) {

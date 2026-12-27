@@ -45,8 +45,8 @@ type Caps struct {
 	// listener to close behind its back), and hertzx's Engine.Close is Shutdown
 	// with an already-expired context, which never touches an active connection.
 	// Unlike the rest of Caps this is **not** checked by the Caps group — it
-	// needs a real connection to hold open — so the conformance module verifies
-	// it against actual behavior instead.
+	// needs a real connection to hold open — so the adapter verifies it in a
+	// test of its own.
 	ForcedStopCutsConnections bool
 	// RawPathRouting reports that routes are matched against the path as
 	// received, percent-escapes included, so a static segment a client
@@ -79,8 +79,8 @@ type Suite struct {
 	// whatever buffers that framework needs. It exists because the portable
 	// path (httpx.TestRequester) allocates an *http.Response and reads its
 	// body, which on an empty request dominates the measurement; without this
-	// hook the benchmarks measure the harness. See the suites in
-	// conformance/httpxtest_suite_test.go, where the benchmark tables use it.
+	// hook the benchmarks measure the harness. The conformance package of
+	// github.com/go-sphere/x/httpx has one for each framework.
 	Dispatch func(tb testing.TB, register func(httpx.Router), req *http.Request) func()
 
 	// StdMiddleware wraps a plain net/http middleware as an httpx.Middleware,

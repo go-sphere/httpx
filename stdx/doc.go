@@ -2,7 +2,7 @@
 // web framework dependency.
 //
 // Support level: reference. stdx is the complete implementation of the httpx
-// contract, the one the other adapters are measured against, and the default
+// contract, the one other adapters are measured against, and the default
 // engine of sphere. It is recommended for production.
 //
 // It is the reference adapter for the httpx route grammar: a hand-written

@@ -17,19 +17,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: "**/go.sum"
 
-      # go.work is gitignored, and without it every adapter resolves
-      # github.com/go-sphere/httpx from the proxy — which does not yet have the
-      # symbols they use. `make work` builds the workspace from the Makefile's
-      # module list, so adding a module cannot leave this step behind.
-      - name: Create Go workspace
-        run: make work
-
-      # Dependency hygiene per module (GOWORK=off, so each go.mod is checked as
-      # a consumer sees it), then compile and test (including -race) every
-      # module through the workspace. `make check` adds format/vet/golangci-lint/nilaway
-      # for local use; CI needs no external linter toolchain.
+      # `make check` adds golangci-lint and nilaway for local use; CI needs no
+      # external linter toolchain.
       - name: Check dependencies
         run: make tidy-check
       - name: Format and Vet
@@ -40,10 +30,7 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
-          for dir in . ginx fiberx echox hertzx stdx conformance; do
-            echo "==> vetting $dir"
-            (cd "$dir" && go vet ./...)
-          done
+          go vet ./...
       - name: Build
         run: make build
       - name: Test

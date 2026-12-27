@@ -220,7 +220,7 @@ func (s *SSEWriter) flushBuf() error {
 // ServerSentEvents commits a 200 "text/event-stream" response and invokes fn
 // with an SSEWriter whose events are delivered to the client incrementally.
 // It is the SSE layer over the Streamer capability and works on every
-// official adapter.
+// adapter.
 //
 // Before committing it sets "Cache-Control: no-cache" (SSE responses must
 // not be cached) and "X-Accel-Buffering: no" (disables response buffering in
