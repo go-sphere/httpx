@@ -7,7 +7,7 @@ export GOWORK := off
 
 .DEFAULT_GOAL := check
 
-.PHONY: deps-update tidy tidy-check fmt build test test-race lint check verify api-compat golden tag tag-delete help
+.PHONY: deps-update tidy tidy-check fmt build test test-race lint check verify api-compat golden help
 
 # GOPRIVATE skips the module proxy, which lags behind freshly pushed tags.
 deps-update: export GOPRIVATE := github.com/go-sphere/*
@@ -54,17 +54,6 @@ verify: check api-compat
 api-compat:
 	GO="$(GO)" ./scripts/check-api-compat.sh
 
-tag:
-	@test -n "$(TAG)" || { echo "TAG is required: make tag TAG=v0.0.1"; exit 1; }
-	@test -z "$$(git status --porcelain)" || { echo "working tree is dirty; commit or stash changes before tagging"; exit 1; }
-	git tag -s "$(TAG)" -m "$(TAG)"
-	git push origin "$(TAG)"
-
-tag-delete:
-	@test -n "$(TAG)" || { echo "TAG is required: make tag-delete TAG=v0.0.1"; exit 1; }
-	-git tag -d $(TAG)
-	-git push origin --delete $(TAG)
-
 help:
 	@printf '%s\n' \
 	  'Targets:' \
@@ -77,6 +66,4 @@ help:
 	  '  check                       run dependency, lint, test, and race checks' \
 	  '  verify                      run check plus API compatibility validation' \
 	  '  api-compat                  compare public APIs with the baseline tag' \
-	  '  golden                      rewrite and verify the shared response contracts' \
-	  '  tag TAG=v0.0.1              create and push the release tag' \
-	  '  tag-delete TAG=v0.0.1       delete the local and remote tag'
+	  '  golden                      rewrite and verify the shared response contracts'

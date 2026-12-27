@@ -45,9 +45,6 @@ make golden        # rewrite the goldens from stdx, then verify
 go test -run TestConformance -v ./stdx   # the shared suite
 ```
 
-`make tag` and `make tag-delete` push or delete remote tags; run them only when
-asked.
-
 ## How to change behaviour
 
 1. Change the root interface or helper first.
