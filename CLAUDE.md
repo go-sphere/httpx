@@ -97,7 +97,7 @@ a static segment beats a parameter and a parameter beats a wildcard regardless o
 registration order, duplicate `(method, equivalent route shape)` registrations
 panic at registration time (routes that only share a position may name its
 parameter differently, unless the framework's router cannot;
-`Caps.MixedParamNames`), and neither `HEAD` nor `OPTIONS`
+`Caps.MixedParamNames`), a name used twice in one route panics, and neither `HEAD` nor `OPTIONS`
 is auto-answered without an explicit route (`405` without advertising the
 unregistered method in `Allow`).
 

@@ -66,6 +66,12 @@
   The configuration used to be ignored and the server answered plain HTTP. The
   certificate has to come from the `TLSConfig`; without one `Start` returns an
   error.
+- `stdx`: a route that uses one parameter name twice, such as
+  `/orgs/:id/users/:id`, panics at registration, also when a group prefix holds
+  the first. `Param` returned the first value while `Params` and `BindURI` took
+  the last, so a check on one and a lookup by the other could mean different
+  resources. Rename one of the two. `httpxtest` pins it
+  (`Router/DuplicateRoutePanics`).
 - `ginx` and `hertzx`: `ClientIP` on an engine the adapter creates ignores
   `X-Forwarded-For` and `X-Real-IP` unless `WithTrustedProxies` is given, as on
   `stdx`, `echox` and `fiberx`. Before, any client could choose the address that

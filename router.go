@@ -41,6 +41,9 @@ type Handler func(Context) error
 // ginx is the exception: gin's router allows one name per position and method,
 // and panics on the second.
 //
+// Within one route, group prefixes included, every parameter and wildcard needs
+// a name of its own: /orgs/:id/users/:id panics.
+//
 // Any other path syntax is unspecified: no restriction, and no promise. The
 // case that comes up is a literal colon inside a segment
 // ("/v1/reports:generate", the custom-method form google.api.http uses), and

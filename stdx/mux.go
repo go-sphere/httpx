@@ -53,6 +53,15 @@ type route struct {
 	handler httpx.Handler
 }
 
+// addParam records the next captured name. A name used twice would leave one of
+// the two values unreachable, and Param and BindURI could disagree on which.
+func (r *route) addParam(name, pattern string) {
+	if slices.Contains(r.params, name) {
+		panic("stdx: parameter " + name + " is used twice in " + pattern)
+	}
+	r.params = append(r.params, name)
+}
+
 // methodRoutes keeps the nine standard methods in a fixed array so dispatch is
 // an index rather than a map lookup. Anything else (a WebDAV verb, say) still
 // works, through the rare map.
@@ -180,7 +189,7 @@ func (n *node) add(method, pattern string, r *route) {
 			if current.wildcard == nil {
 				current.wildcard = &node{}
 			}
-			r.params = append(r.params, seg[1:])
+			r.addParam(seg[1:], pattern)
 			current = current.wildcard
 		case strings.HasPrefix(seg, ":"):
 			name := seg[1:]
@@ -190,7 +199,7 @@ func (n *node) add(method, pattern string, r *route) {
 			if current.param == nil {
 				current.param = &node{}
 			}
-			r.params = append(r.params, name)
+			r.addParam(name, pattern)
 			current = current.param
 		default:
 			current = current.childOrCreate(seg)

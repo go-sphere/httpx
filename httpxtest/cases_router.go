@@ -322,7 +322,7 @@ func casesRouter(t *testing.T, r runner) {
 			t.Helper()
 			defer func() {
 				if recover() == nil {
-					t.Fatalf("%s: expected panic on duplicate route registration, got none", name)
+					t.Fatalf("%s: expected panic at registration, got none", name)
 				}
 			}()
 			fn()
@@ -347,6 +347,14 @@ func casesRouter(t *testing.T, r runner) {
 			router := r.suite.NewEngine(t, Options{}).Group("")
 			router.GET("/files/*a", okHandler)
 			router.GET("/files/*b", okHandler)
+		})
+		mustPanic("one param name twice in a route", func() {
+			router := r.suite.NewEngine(t, Options{}).Group("/orgs/:id")
+			router.GET("/users/:id", okHandler)
+		})
+		mustPanic("param and wildcard of one name", func() {
+			router := r.suite.NewEngine(t, Options{}).Group("")
+			router.GET("/repos/:path/*path", okHandler)
 		})
 
 		router := r.suite.NewEngine(t, Options{}).Group("")
