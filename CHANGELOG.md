@@ -93,6 +93,11 @@
   `Content-Length` set earlier, except on a HEAD request. They know the length
   they write, and a stale one made net/http cut the response.
 
+### Removed
+
+- `(*MiddlewareChain).ComposeOwn`, deprecated since v0.0.7. Use
+  `NewMiddlewareFallback`, or `ComposeMiddleware(h, chain.Own())`.
+
 ### Fixed
 
 - `ServeContent`: when seeking to the start of a range fails, the 500 response no

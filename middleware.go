@@ -139,13 +139,6 @@ func (c *MiddlewareChain) Compose(h Handler) Handler {
 	return h
 }
 
-// ComposeOwn wraps h in this scope's own layers only.
-//
-// Deprecated: Use [NewMiddlewareFallback] or [ComposeMiddleware] with [MiddlewareChain.Own].
-func (c *MiddlewareChain) ComposeOwn(h Handler) Handler {
-	return ComposeMiddleware(h, c.Own())
-}
-
 // MiddlewareFallback is an engine chain composed around one fixed leaf that is
 // not a registered route — the handler an adapter runs for a path no route
 // matched.

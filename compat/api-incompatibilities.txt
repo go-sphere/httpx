@@ -4,3 +4,6 @@
 # httpxtest.Scenario.BenchmarkOnly was deprecated in v0.0.6+Unreleased and
 # removed because large responses are recorded as json-sha256 digests instead.
 - ./httpxtest.Scenario.BenchmarkOnly: removed
+#
+# MiddlewareChain.ComposeOwn was deprecated in v0.0.7 and had no caller left.
+- (*MiddlewareChain).ComposeOwn: removed
