@@ -70,8 +70,11 @@ func DefaultErrorHandler(ctx httpx.Context, err error) {
 // WithServer supplies the http.Server to serve with. [New] installs the
 // engine as its Handler, replacing any handler already set; the server's
 // other fields (timeouts, Addr) are kept, none of the defaults [WithAddr]
-// describes is applied. Start serves plain HTTP on a
-// listener it binds itself, so the server's TLS configuration is not used.
+// describes is applied.
+//
+// A server with a TLSConfig is served over TLS, and HTTP/2 with it. The
+// certificate has to come from that TLSConfig (Certificates, GetCertificate or
+// GetConfigForClient); without one Start returns an error.
 //
 // Order matters with [WithAddr]: WithAddr after WithServer sets Addr on this
 // server, while WithServer after WithAddr replaces the server WithAddr made.
@@ -352,11 +355,12 @@ func staticLeaf(err error) httpx.Handler {
 
 var errAlreadyStarted = errors.New("stdx: engine already started")
 
-// Start binds the server's address (":http" when empty), then serves until
-// [Engine.Stop]. IsRunning becomes true only after the listener is bound. It
-// returns nil after Stop, httpx.ErrEngineClosed when Stop was already called,
-// an error when Start was already called, and the listen or serve error
-// otherwise.
+// Start binds the server's address (when empty, ":http", or ":https" with a
+// TLSConfig), then serves until [Engine.Stop]: over TLS when the server given to
+// [WithServer] has a TLSConfig, plain HTTP otherwise. IsRunning becomes true
+// only after the listener is bound. It returns nil after Stop,
+// httpx.ErrEngineClosed when Stop was already called, an error when Start was
+// already called, and the listen or serve error otherwise.
 func (e *Engine) Start() error {
 	e.lifecycleMu.Lock()
 	if e.closed.Load() {
@@ -367,9 +371,14 @@ func (e *Engine) Start() error {
 		e.lifecycleMu.Unlock()
 		return errAlreadyStarted
 	}
+	// Read before serving: net/http fills in TLSConfig itself.
+	useTLS := e.server.TLSConfig != nil
 	addr := e.server.Addr
 	if addr == "" {
 		addr = ":http"
+		if useTLS {
+			addr = ":https"
+		}
 	}
 	// Bind under lifecycleMu so a concurrent Stop sets closed/inShutdown either
 	// strictly before Start checks closed or after ln exists for Serve.
@@ -382,12 +391,20 @@ func (e *Engine) Start() error {
 	e.running.Store(true)
 	e.lifecycleMu.Unlock()
 	defer func() {
+		// Serve closes the listener; ServeTLS does not when it finds no
+		// certificate.
+		_ = ln.Close()
 		e.lifecycleMu.Lock()
 		e.ln = nil
 		e.lifecycleMu.Unlock()
 		e.running.Store(false)
 	}()
-	if err := e.server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+	if useTLS {
+		err = e.server.ServeTLS(ln, "", "")
+	} else {
+		err = e.server.Serve(ln)
+	}
+	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

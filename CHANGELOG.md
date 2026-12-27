@@ -62,6 +62,10 @@
 
   After: `stdx.New().ServeHTTP(w, r)`
 
+- `stdx`: a server given to `WithServer` with a `TLSConfig` is served over TLS.
+  The configuration used to be ignored and the server answered plain HTTP. The
+  certificate has to come from the `TLSConfig`; without one `Start` returns an
+  error.
 - `ginx` and `hertzx`: `ClientIP` on an engine the adapter creates ignores
   `X-Forwarded-For` and `X-Real-IP` unless `WithTrustedProxies` is given, as on
   `stdx`, `echox` and `fiberx`. Before, any client could choose the address that

@@ -52,6 +52,8 @@
 // To serve through another server or a test recorder instead of Start, pass
 // the engine as an http.Handler. [Engine.Do] serves one request in process.
 //
+// For TLS, give [WithServer] a server whose TLSConfig carries the certificate.
+//
 // # Adapter specifics
 //
 //   - The native context is *[Native]: httpx.AsNativeContext[*stdx.Native](ctx).

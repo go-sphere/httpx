@@ -69,7 +69,8 @@ portable:
 | `WithTrustedProxies(...)` | `...string` | The peers whose `X-Forwarded-For` `ClientIP` believes. Without it, or with an empty list, forwarding headers are ignored. |
 | `WithMaxBodySize(n)` | `int64` | Request body limit; over it is a 413 through the error handler. `n <= 0` (default) adds none. `httpx.LimitBody(n)` is a middleware that sets a tighter limit on one group. |
 
-`stdx` also takes `WithServer(*http.Server)` to bring your own server, and
+`stdx` also takes `WithServer(*http.Server)` to bring your own server (one with
+a `TLSConfig` is served over TLS), and
 `stdx.FromStd` builds an `httpx.Context` from an ordinary handler's
 request and response writer.
 
