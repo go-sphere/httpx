@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -590,20 +591,6 @@ func TestBindQueryURIHeader(t *testing.T) {
 
 // No Bind* call validates: a `binding` tag is inert on every source, so an
 // absent field decodes to its zero value instead of failing the request.
-// A key with an unclosed bracket comes from the client, so it is a 400.
-func TestBindQueryMalformedKeyIsBadRequest(t *testing.T) {
-	engine, r := newTestEngine(t)
-	r.GET("/x", func(ctx httpx.Context) error {
-		var dst struct {
-			A []string `query:"a"`
-		}
-		return ctx.BindQuery(&dst)
-	})
-	if rec := serve(engine, getReq("/x?a[=1")); rec.Code != http.StatusBadRequest {
-		t.Fatalf("status=%d body=%q, want 400", rec.Code, rec.Body.String())
-	}
-}
-
 func TestBindDoesNotValidateOnAnySource(t *testing.T) {
 	type need struct {
 		V string `query:"v" uri:"v" header:"X-V" form:"v" binding:"required"`
@@ -671,6 +658,81 @@ func TestBindForm(t *testing.T) {
 			t.Fatalf("status = %d, got = %+v, FormValue = %q", rec.Code, got, formValue)
 		}
 	})
+}
+
+// The upload shape protoc-gen-sphere documents: a bytes field names the file for
+// the Swagger docs, and the handler reads the file itself with FormFile.
+func TestBindFormWithUpload(t *testing.T) {
+	type upload struct {
+		File    []byte  `form:"file"`
+		Caption string  `form:"caption"`
+		Size    *int64  `form:"size"`
+		Kinds   []int32 `form:"kinds"`
+	}
+	engine, r := newTestEngine(t)
+	r.POST("/upload", func(ctx httpx.Context) error {
+		var in upload
+		if err := ctx.BindForm(&in); err != nil {
+			return err
+		}
+		header, err := ctx.FormFile("file")
+		if err != nil {
+			return err
+		}
+		f, err := header.Open()
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		content, err := io.ReadAll(f)
+		if err != nil {
+			return err
+		}
+		size := int64(-1)
+		if in.Size != nil {
+			size = *in.Size
+		}
+		return ctx.Text(http.StatusOK, fmt.Sprintf("%q %q %d %v %s", in.File, in.Caption, size, in.Kinds, content))
+	})
+	server := httptest.NewServer(engine)
+	defer server.Close()
+
+	for _, tt := range []struct {
+		name   string
+		fields [][2]string
+		status int
+		body   string
+	}{
+		{"fields and file", [][2]string{{"caption", "中文 a=b&c"}, {"size", "0"}, {"kinds", "1"}, {"kinds", "2"}}, http.StatusOK, `"" "中文 a=b&c" 0 [1 2] content`},
+		{"file only", nil, http.StatusOK, `"" "" -1 [] content`},
+		{"bad number", [][2]string{{"size", "x"}}, http.StatusBadRequest, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			w := multipart.NewWriter(&buf)
+			for _, field := range tt.fields {
+				_ = w.WriteField(field[0], field[1])
+			}
+			part, err := w.CreateFormFile("file", "a.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = part.Write([]byte("content"))
+			_ = w.Close()
+			res, err := http.Post(server.URL+"/upload", w.FormDataContentType(), &buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = res.Body.Close() }()
+			body, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.StatusCode != tt.status || tt.body != "" && string(body) != tt.body {
+				t.Fatalf("status = %d, body = %s; want %d %s", res.StatusCode, body, tt.status, tt.body)
+			}
+		})
+	}
 }
 
 func TestMultipartFormAndFormFile(t *testing.T) {

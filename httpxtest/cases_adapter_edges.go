@@ -424,8 +424,8 @@ func casesAdapterEdges(t *testing.T, r runner) {
 
 	t.Run("BindFormUnbalancedBracketsNoPanic", func(t *testing.T) {
 		type formIn struct {
-			Name string            `form:"name"`
-			A    map[string]string `form:"a"`
+			Name string   `form:"name"`
+			A    []string `form:"a"`
 		}
 		for _, body := range []string{"a[=1", "a]=1"} {
 			req := httptest.NewRequest(http.MethodPost, "http://example.com/bind-form-bad", strings.NewReader(body))
@@ -442,7 +442,7 @@ func casesAdapterEdges(t *testing.T, r runner) {
 			if got.Status != http.StatusBadRequest && got.Status != http.StatusNoContent {
 				t.Fatalf("body %q: status=%d resp=%q, want 400 or 204", body, got.Status, got.Body)
 			}
-			if (r.suite.Name == "stdx" || r.suite.Name == "echox" || r.suite.Name == "hertzx") && got.Status != http.StatusBadRequest {
+			if (r.suite.Name == "echox" || r.suite.Name == "hertzx") && got.Status != http.StatusBadRequest {
 				t.Fatalf("body %q: status=%d resp=%q, want 400 on %s", body, got.Status, got.Body, r.suite.Name)
 			}
 		}

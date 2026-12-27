@@ -66,7 +66,7 @@ func TestStdxContextEdges(t *testing.T) {
 		}
 	})
 
-	t.Run("BindForm_ignores_bad_query_escape_and_rejects_unbalanced_brackets", func(t *testing.T) {
+	t.Run("BindForm_ignores_bad_query_escape_and_bracketed_keys", func(t *testing.T) {
 		type formIn struct {
 			Name string `form:"name"`
 		}
@@ -81,17 +81,13 @@ func TestStdxContextEdges(t *testing.T) {
 			t.Fatalf("out.Name = %q, want alice", out.Name)
 		}
 
-		for _, key := range []string{"a[", "a]", "a[[0]]"} {
-			reqBad := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(key+"=1"))
-			reqBad.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			cb := FromStd(httptest.NewRecorder(), reqBad)
-			err := cb.BindForm(&out)
-			if err == nil {
-				t.Fatalf("BindForm(%q) = nil, want 400 WrapBindError", key)
-			}
-			_, status, _ := httpx.ParseError(err)
-			if status != http.StatusBadRequest {
-				t.Fatalf("BindForm(%q) status = %d, want 400", key, status)
+		// Brackets are no syntax, so these are unknown keys like any other.
+		for _, key := range []string{"name[", "name]", "name[0]", "name[[0]]"} {
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(key+"=1"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			var out formIn
+			if err := FromStd(httptest.NewRecorder(), req).BindForm(&out); err != nil || out.Name != "" {
+				t.Fatalf("BindForm(%q) = %+v, %v; want nothing bound and no error", key, out, err)
 			}
 		}
 	})

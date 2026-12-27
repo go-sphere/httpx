@@ -26,7 +26,7 @@
 // methods all return [ErrBindUnsupported]; see it for why.
 //
 // Anything that depends on real routing or real decoding — what a router
-// reports as FullPath for a wildcard route, what go-playground/form does to a
+// reports as FullPath for a wildcard route, what binding does to a
 // query string — must be tested against a real engine. stdx is the cheapest
 // one: it needs no framework and its Engine is itself an http.Handler.
 //

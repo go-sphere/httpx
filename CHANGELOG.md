@@ -8,8 +8,8 @@
   its own. Its import path is unchanged; for the API see `stdx` under Changed.
   **Remove
   `github.com/go-sphere/httpx/stdx` from `go.mod` when updating `httpx`**; a
-  `go.mod` with both fails to build with `ambiguous import`. The module gains one
-  dependency, `github.com/go-playground/form/v4`, which only `stdx` imports.
+  `go.mod` with both fails to build with `ambiguous import`. The module has no
+  third-party dependency.
 
   Before:
 
@@ -54,6 +54,23 @@
 
 ### Changed
 
+- `stdx` decodes query, form, URI and header values itself instead of with
+  `github.com/go-playground/form`. Strings, numbers, bools, `time.Time`,
+  pointers, slices filled by a repeated key, and embedded structs bind as
+  before. What differs:
+
+  | Before | After |
+  |---|---|
+  | A nested struct field was filled from `a.b=1` | Such a field fails the bind; send JSON, or flatten the fields |
+  | `tags[0]=a` filled a slice, and `m[k]=v` a map field | Brackets are part of the name, so the key is unknown and ignored. Repeat the key: `tags=a&tags=b`. A map field fails the bind |
+  | An array, `any` or pointer-to-slice field was bound | Such a field fails the bind; use a slice, or the concrete type |
+  | Other field types, such as `*multipart.FileHeader`, were skipped | Such a field fails the bind; remove its tag and read the file with `FormFile` |
+  | `[]byte` read each value as one number | `[]byte` holds the text of the first value, `[][]byte` one per value |
+  | A key with an unbalanced bracket (`a[=1`) was a 400 | It is an unknown key and ignored |
+
+  A field that cannot be bound fails `BindForm` and `BindHeader` on every
+  request, and `BindQuery` and `BindURI` on every one that has a value to bind,
+  not only when its key is sent.
 - `stdx.New` returns `*stdx.Engine` instead of `httpx.Engine`, so the engine is
   an `http.Handler` without a type assertion. An assertion on the result no
   longer compiles; drop it. A variable that has to hold another adapter's engine
@@ -101,6 +118,12 @@
 
 ### Fixed
 
+- `stdx`: binding into a `*map[string]string` or `*map[string][]string` left it
+  empty, without an error, unless the keys were written `[name]`. It receives
+  every key now. `httpxtest` pins it (`BindIntoMap`).
+- `stdx`: a short form key such as `l[0].t[9999]` allocated a slice of that length,
+  so with nested slices a 25 KB body allocated 160 MB. Memory is now
+  proportional to the input.
 - `ServeContent`: when seeking to the start of a range fails, the 500 response no
   longer carries the `Content-Range` of the range it could not send.
 - `fiberx`: a panic with `http.ErrAbortHandler` closes the connection without an

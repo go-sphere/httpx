@@ -5,16 +5,18 @@ Guidance for agents working in this repository. History lives in commits and
 
 ## Repository layout
 
-One module, `github.com/go-sphere/httpx`, with one tag per release:
+One module, `github.com/go-sphere/httpx`, with one tag per release and **no
+third-party dependency**; do not add one:
 
 - `.`: framework-agnostic interfaces (`Context`, `Engine`, `Router`, `Binder`,
   `Responder`, `Error`) and shared helpers. This package **imports only the
   standard library**; keep it that way.
 - `stdx/`: adapter over plain `net/http`, with its own router (`stdx/mux.go`).
   The complete implementation of the contract, the reference for the route
-  grammar and every behaviour, and sphere's default engine. Its decoder,
-  `github.com/go-playground/form`, is the module's **only third-party
-  dependency**; do not add another.
+  grammar and every behaviour, and sphere's default engine.
+- `internal/form/`: the decoder behind `BindQuery`, `BindForm`, `BindURI` and
+  `BindHeader` of `stdx`. It covers what protobuf request fields need; nested
+  structs, `a.b` and `a[0]` keys are left out on purpose.
 - `httpxtest/`: the shared conformance suite every adapter runs
   (`httpxtest.Run`, from its `conformance_test.go`), with golden response
   contracts in `httpxtest/golden/`.

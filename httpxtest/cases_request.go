@@ -150,6 +150,28 @@ func casesRequest(t *testing.T, r runner) {
 		}, req)
 	})
 
+	// A map target receives every key, since it has no tags to select by.
+	t.Run("BindIntoMap", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "http://example.com/bind-map?a=1&b=2&b=3", strings.NewReader("f=4"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		got := r.serve(t, func(router httpx.Router) {
+			router.POST("/bind-map", func(ctx httpx.Context) error {
+				var query map[string][]string
+				if err := ctx.BindQuery(&query); err != nil {
+					return err
+				}
+				var form map[string]string
+				if err := ctx.BindForm(&form); err != nil {
+					return err
+				}
+				return ctx.Text(http.StatusOK, strings.Join(query["a"], ",")+"|"+strings.Join(query["b"], ",")+"|"+form["f"])
+			})
+		}, req)
+		if want := "1|2,3|4"; got.Status != http.StatusOK || got.Body != want {
+			t.Fatalf("status=%d body=%q, want 200 %q", got.Status, got.Body, want)
+		}
+	})
+
 	// BindForm decodes the form body only; query values are BindQuery's.
 	t.Run("BindFormIgnoresQuery", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "http://example.com/form/query?q=from-query", strings.NewReader("name=bob"))

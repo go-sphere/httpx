@@ -61,8 +61,13 @@
 //   - Implements httpx.Flusher (a writer that cannot flush is a no-op),
 //     httpx.Streamer, httpx.ResponseHeaderEditor, httpx.BodyLimiter, httpx.StdHandlerMounter and
 //     httpx.TestRequester.
-//   - Query, form, URI and header binding use github.com/go-playground/form;
-//     JSON binding uses encoding/json. Binding decodes and does not validate.
+//   - Query, form, URI and header fields may be strings, bools, integers,
+//     floats, []byte or time.Time (RFC 3339), types defined from the first four,
+//     pointers to these, and slices of them, which take a repeated key. A field
+//     of another type fails the bind. The target may also be a map[string]string
+//     or map[string][]string. Keys have no syntax for nesting: a.b and a[0] are
+//     ordinary names. JSON binding uses encoding/json. Binding decodes and does
+//     not validate.
 //   - Stop cuts connections still in flight once its context expires.
 //   - A server the adapter creates bounds header reads and idle keep-alive
 //     connections ([DefaultReadHeaderTimeout], [DefaultIdleTimeout]); one

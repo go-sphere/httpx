@@ -435,15 +435,13 @@ func (c *stdContext) BindQuery(dst any) error {
 	}
 	values := c.queryValues()
 	if len(values) == 0 {
-		// Nothing to decode. The decoder would still walk every field of dst
-		// by reflection to find that out — about 60 ns, which a generated
-		// handler pays on every request because it binds the query
-		// unconditionally. Decoding an empty map sets nothing and the decoder
-		// has no default-value tags, so leaving dst alone is the same result.
-		// The same shortcut BindURI takes when the route has no parameters.
+		// Nothing to decode. The decoder would still look up every field of
+		// dst to find that out, which a generated handler would pay on every
+		// request because it binds the query unconditionally. The same
+		// shortcut BindURI takes when the route has no parameters.
 		return nil
 	}
-	return httpx.WrapBindError(decodeFormValues(queryDecoder, dst, values))
+	return httpx.WrapBindError(queryDecoder.Decode(dst, values))
 }
 
 func (c *stdContext) BindForm(dst any) error {
@@ -468,7 +466,7 @@ func (c *stdContext) BindForm(dst any) error {
 	if c.req.MultipartForm != nil && len(c.req.MultipartForm.Value) > 0 {
 		values = url.Values(c.req.MultipartForm.Value)
 	}
-	return httpx.WrapBindError(decodeFormValues(formDecoder, dst, values))
+	return httpx.WrapBindError(formDecoder.Decode(dst, values))
 }
 
 func (c *stdContext) BindURI(dst any) error {
@@ -492,7 +490,7 @@ func (c *stdContext) BindURI(dst any) error {
 				values[name] = []string{c.values[i]}
 			}
 		}
-		err := decodeFormValues(uriDecoder, dst, values)
+		err := uriDecoder.Decode(dst, values)
 		clear(values)
 		return httpx.WrapBindError(err)
 	}
@@ -507,7 +505,7 @@ func (c *stdContext) BindHeader(dst any) error {
 	// so binding allocates no copy of the headers. Both agree on canonical
 	// keys: net/http canonicalizes on parse and in Header.Set, which is the
 	// same assumption Header() already makes when it looks one up.
-	return httpx.WrapBindError(decodeFormValues(headerDecoder, dst, url.Values(c.req.Header)))
+	return httpx.WrapBindError(headerDecoder.Decode(dst, c.req.Header))
 }
 
 // Responder (httpx.Responder)
