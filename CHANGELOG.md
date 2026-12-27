@@ -5,7 +5,8 @@
 ### One module
 
 - `stdx` is now a package of `github.com/go-sphere/httpx` instead of a module of
-  its own. Its import path and API are unchanged. **Remove
+  its own. Its import path is unchanged; for the API see `stdx` under Changed.
+  **Remove
   `github.com/go-sphere/httpx/stdx` from `go.mod` when updating `httpx`**; a
   `go.mod` with both fails to build with `ambiguous import`. The module gains one
   dependency, `github.com/go-playground/form/v4`, which only `stdx` imports.

@@ -210,7 +210,7 @@ Five things to know about:
 `stdx` has no framework chain to hand a middleware to, and net/http has no
 middleware type but the one `AdaptStdMiddleware` takes. The framework adapters
 have `UseNative` for the middleware of their framework; see
-[their README](https://github.com/go-sphere/x/tree/master/httpx).
+[their README](https://github.com/go-sphere/x/blob/master/docs/httpx-adapters.md).
 
 ### Plain net/http middleware
 
