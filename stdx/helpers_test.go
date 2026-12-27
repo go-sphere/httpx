@@ -20,10 +20,7 @@ import (
 
 func newTestEngine(tb testing.TB, opts ...Option) (*Engine, *Router) {
 	tb.Helper()
-	engine, ok := New(opts...).(*Engine)
-	if !ok {
-		tb.Fatal("New did not return *Engine")
-	}
+	engine := New(opts...)
 	router, ok := engine.Group("").(*Router)
 	if !ok {
 		tb.Fatal("Group did not return *Router")

@@ -50,11 +50,10 @@ func ExampleEngine_ServeHTTP() {
 	engine.Group("").GET("/ping", func(ctx httpx.Context) error {
 		return ctx.Text(http.StatusOK, "pong")
 	})
-	handler := engine.(http.Handler)
 
 	for _, target := range []string{"/ping", "/missing"} {
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 		fmt.Println(rec.Code, rec.Body.String())
 	}
 	// Output:
@@ -88,7 +87,7 @@ func ExampleWithErrorHandler() {
 	})
 
 	rec := httptest.NewRecorder()
-	engine.(http.Handler).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin", nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin", nil))
 	fmt.Println(rec.Code, rec.Body.String())
 	// Output:
 	// 403 error: admins only
@@ -110,7 +109,7 @@ func ExampleAdaptStdMiddleware() {
 	})
 
 	rec := httptest.NewRecorder()
-	engine.(http.Handler).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	fmt.Println(rec.Code, rec.Header().Get("X-Powered-By"), rec.Body.String())
 	// Output:
 	// 200 net/http ok

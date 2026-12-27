@@ -151,7 +151,7 @@ func TestStdxContextEdges(t *testing.T) {
 	})
 
 	t.Run("double_Start_returns_errAlreadyStarted", func(t *testing.T) {
-		e := New(WithAddr("127.0.0.1:0")).(*Engine)
+		e := New(WithAddr("127.0.0.1:0"))
 		e.Group("").GET("/ping", func(ctx httpx.Context) error { return ctx.Text(http.StatusOK, "pong") })
 
 		firstDone := make(chan error, 1)

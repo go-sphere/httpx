@@ -25,7 +25,7 @@ func benchEngine(routes ...string) (http.Handler, httpx.Router) {
 			return ctx.NoContent(http.StatusNoContent)
 		})
 	}
-	return engine.(http.Handler), router
+	return engine, router
 }
 
 // BenchmarkServeStatic is the Empty scenario: routing plus the per-request
@@ -83,7 +83,7 @@ func BenchmarkMatchOnly(b *testing.B) {
 
 // BenchmarkContextLifecycle isolates the pool and the reset from routing.
 func BenchmarkContextLifecycle(b *testing.B) {
-	engine := New().(*Engine)
+	engine := New()
 	req := httptest.NewRequest(http.MethodGet, "http://example.com/scenario", nil)
 	w := &discardWriter{header: make(http.Header)}
 	b.ReportAllocs()
@@ -155,7 +155,7 @@ func BenchmarkBindQueryEmpty(b *testing.B) {
 // BenchmarkClientIP walks a forwarding chain under a trusted-proxy policy —
 // the work any access log or rate limiter does per request.
 func BenchmarkClientIP(b *testing.B) {
-	engine := New().(*Engine)
+	engine := New()
 	engine.trustedProxies = benchProxies(b)
 	req := proxiedRequest()
 	b.ReportAllocs()
@@ -179,7 +179,7 @@ func benchProxies(tb testing.TB) []*net.IPNet {
 // X-Forwarded-For. Splitting the header and reversing the result allocated
 // twice on a path every request takes.
 func TestClientIPDoesNotAllocate(t *testing.T) {
-	engine := New().(*Engine)
+	engine := New()
 	engine.trustedProxies = benchProxies(t)
 	req := proxiedRequest()
 	if got := engine.clientIP(req); got != "203.0.113.7" {

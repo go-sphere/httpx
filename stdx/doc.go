@@ -49,9 +49,8 @@
 //		log.Print(err)
 //	}
 //
-// To serve through another server or a test recorder instead of Start, use
-// the engine as a handler: engine.(http.Handler), or the [Engine.Do] method
-// through httpx.AsTestRequester.
+// To serve through another server or a test recorder instead of Start, pass
+// the engine as an http.Handler. [Engine.Do] serves one request in process.
 //
 // # Adapter specifics
 //

@@ -110,10 +110,7 @@ func TestChainOrdering(t *testing.T) {
 
 func TestEngineMiddlewareWrapsEveryRoute(t *testing.T) {
 	var tr trace
-	engine, ok := New().(*Engine)
-	if !ok {
-		t.Fatal("New did not return *Engine")
-	}
+	engine := New()
 	engine.Use(tr.mw("engine-mw"))
 	engine.Use() // a no-op call must not disturb the chain
 	r := engine.Group("")
@@ -138,10 +135,7 @@ func TestEngineMiddlewareWrapsEveryRoute(t *testing.T) {
 // because a 404 belongs to no group. Only the engine scope does.
 func TestGroupMiddlewareSkipsUnmatchedPath(t *testing.T) {
 	var tr trace
-	engine, ok := New().(*Engine)
-	if !ok {
-		t.Fatal("New did not return *Engine")
-	}
+	engine := New()
 	engine.Use(tr.mw("engine-mw"))
 	g := engine.Group("/api", tr.mw("group-mw"))
 	g.GET("/x", tr.leaf("leaf"))

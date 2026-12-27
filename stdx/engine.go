@@ -186,10 +186,10 @@ type Engine struct {
 	closed      atomic.Bool
 }
 
-// New returns a net/http-backed engine configured by opts. The dynamic type
-// is *[Engine], which also implements http.Handler and httpx.TestRequester.
-// New does not listen; call Start, or serve the engine as an http.Handler.
-func New(opts ...Option) httpx.Engine {
+// New returns a net/http-backed engine configured by opts. It implements
+// httpx.Engine, http.Handler and httpx.TestRequester. New does not listen; call
+// Start, or serve the engine as an http.Handler.
+func New(opts ...Option) *Engine {
 	conf := NewConfig(opts...)
 	engine := &Engine{
 		root:           &node{},

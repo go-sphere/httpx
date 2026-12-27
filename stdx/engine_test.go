@@ -15,10 +15,7 @@ import (
 
 func TestServeHTTPDispatch(t *testing.T) {
 	var tr trace
-	engine, ok := New().(*Engine)
-	if !ok {
-		t.Fatal("New did not return *Engine")
-	}
+	engine := New()
 	engine.Use(tr.mw("engine"))
 	r := engine.Group("")
 	r.Use(tr.mw("group"))

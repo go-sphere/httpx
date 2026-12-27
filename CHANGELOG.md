@@ -53,6 +53,15 @@
 
 ### Changed
 
+- `stdx.New` returns `*stdx.Engine` instead of `httpx.Engine`, so the engine is
+  an `http.Handler` without a type assertion. An assertion on the result no
+  longer compiles; drop it. A variable that has to hold another adapter's engine
+  too needs its type written out: `var engine httpx.Engine = stdx.New()`.
+
+  Before: `stdx.New().(http.Handler).ServeHTTP(w, r)`
+
+  After: `stdx.New().ServeHTTP(w, r)`
+
 - `ginx` and `hertzx`: `ClientIP` on an engine the adapter creates ignores
   `X-Forwarded-For` and `X-Real-IP` unless `WithTrustedProxies` is given, as on
   `stdx`, `echox` and `fiberx`. Before, any client could choose the address that

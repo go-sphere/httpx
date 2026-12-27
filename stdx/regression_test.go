@@ -67,7 +67,7 @@ func TestMountedInformationalStatus(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, "created")
 	}))
-	server := httptest.NewServer(e.(http.Handler))
+	server := httptest.NewServer(e)
 	defer server.Close()
 	resp, err := server.Client().Get(server.URL)
 	if err != nil {

@@ -165,7 +165,7 @@ func TestMultipartTempFilesRemovedFromReplacedRequest(t *testing.T) {
 			req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
 			func() {
 				defer func() { _ = recover() }()
-				engine.(http.Handler).ServeHTTP(httptest.NewRecorder(), req)
+				engine.ServeHTTP(httptest.NewRecorder(), req)
 			}()
 			chain.Wait()
 			if !spilled {
