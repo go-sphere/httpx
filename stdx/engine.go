@@ -146,7 +146,9 @@ func WithMaxBodySize(n int64) Option {
 // also the default). When every hop is trusted the leftmost entry is returned,
 // matching gin. Blank entries are skipped, an entry that is not a bare IP
 // (brackets, a port) ends the chain at the peer, and X-Real-IP is never read.
-// Invalid entries panic at construction time.
+// An address taken from the header is reported in canonical form, with an IPv4
+// address mapped into IPv6 as the IPv4 address. Invalid entries panic at
+// construction time.
 func WithTrustedProxies(proxies ...string) Option {
 	return func(conf *Config) {
 		cidrs, err := httpx.ParseCIDRs(proxies)
@@ -486,7 +488,7 @@ func (e *Engine) clientIP(req *http.Request) string {
 			if netsContain(e.trustedProxies, parsed) {
 				continue
 			}
-			return ip
+			return canonicalIP(ip, parsed)
 		}
 	}
 	// Every hop, the client included, is inside the trusted ranges, so the
@@ -498,9 +500,22 @@ func (e *Engine) clientIP(req *http.Request) string {
 		first = first[:i]
 	}
 	if first = strings.TrimSpace(first); first != "" {
-		return first
+		return canonicalIP(first, net.ParseIP(first))
 	}
 	return remote
+}
+
+// canonicalIP returns the canonical text of parsed, which was parsed from raw.
+// Proxies spell one address differently (::ffff:1.2.3.4, upper-case IPv6), and
+// a caller that keys on the string would take each spelling for a client of its
+// own. raw is returned when it is canonical already, which allocates nothing.
+func canonicalIP(raw string, parsed net.IP) string {
+	var buf [len("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")]byte
+	text, err := parsed.AppendText(buf[:0])
+	if err != nil || string(text) == raw {
+		return raw
+	}
+	return string(text)
 }
 
 func remoteIP(req *http.Request) string {
@@ -512,6 +527,9 @@ func remoteIP(req *http.Request) string {
 }
 
 func ipInAny(ip string, nets []*net.IPNet) bool {
+	// The peer of a link-local connection carries a zone, which no network
+	// contains and net.ParseIP refuses.
+	ip, _, _ = strings.Cut(ip, "%")
 	parsed := net.ParseIP(ip)
 	if parsed == nil {
 		return false

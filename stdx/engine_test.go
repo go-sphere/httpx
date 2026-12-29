@@ -332,6 +332,13 @@ func TestClientIP(t *testing.T) {
 		{name: "BlankEntriesAreSkipped", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "1.2.3.4, , 10.0.0.2", want: "1.2.3.4"},
 		{name: "EntryWithPortEndsTheChain", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "1.2.3.4:5678", want: "10.0.0.1"},
 		{name: "BracketedEntryEndsTheChain", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "[2001:db8::1]", want: "10.0.0.1"},
+		// One client has one spelling, whatever its proxy writes: nginx on a
+		// dual-stack listener reports IPv4 clients as ::ffff:a.b.c.d.
+		{name: "MappedIPv4IsReportedAsIPv4", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "::ffff:1.2.3.4", want: "1.2.3.4"},
+		{name: "IPv6IsReportedInCanonicalForm", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "2001:DB8:0:0::1", want: "2001:db8::1"},
+		{name: "AllHopsTrustedLeftmostIsCanonical", proxies: []string{"10.0.0.0/8"}, remote: "10.0.0.1:1", xff: "::ffff:10.0.0.9", want: "10.0.0.9"},
+		{name: "LinkLocalPeerIsTrustedDespiteItsZone", proxies: []string{"fe80::/10"}, remote: "[fe80::1%eth0]:1", xff: "1.2.3.4", want: "1.2.3.4"},
+		{name: "UntrustedLinkLocalPeerKeepsItsZone", proxies: []string{"10.0.0.0/8"}, remote: "[fe80::1%eth0]:1", xff: "1.2.3.4", want: "fe80::1%eth0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var opts []Option

@@ -222,6 +222,26 @@ net/http middleware: context values (`ctx.Context()`), changes to the
 router.Use(stdx.AdaptStdMiddleware(otelhttp.NewMiddleware("api")))
 ```
 
+The route is matched before any middleware runs, on every adapter, so two kinds of
+net/http middleware do not work this way:
+
+- One that rewrites the path or method to change the route, such as chi's
+  `StripSlashes`: the request keeps the route, or the 404, it already has. A `stdx`
+  engine is an `http.Handler`, so wrap the engine itself and serve the result with
+  your own `http.Server`: `middleware.StripSlashes(engine)`.
+- One that needs the context of another router, such as chi's `CleanPath` and
+  `GetHead`, which panic without chi's.
+
+Two more things to know before you mount one that looks at the response:
+
+- An error returned by the chain is rendered after the middleware has returned. An
+  access log written for net/http records no status and no bytes for it, and
+  compression leaves its body alone. A handler that renders its own errors is not
+  affected.
+- Compression has to leave partial responses alone. chi's `Compress` does not: a
+  `Range` request for a file gets a `206` whose `Content-Range` does not describe
+  the compressed body. Mount it on routes that do not serve files.
+
 ## Router Feature Detection
 
 `httpx` exposes optional router capability detection through the

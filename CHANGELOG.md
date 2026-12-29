@@ -96,6 +96,11 @@
   rate limits and logs saw. **Behind a reverse proxy, pass
   `WithTrustedProxies` with the proxy's address**; without it every request now
   reports the proxy. An engine passed through `WithEngine` keeps its own policy.
+- `stdx`: `ClientIP` reports an address taken from `X-Forwarded-For` in canonical
+  form: `::ffff:1.2.3.4` as `1.2.3.4`, and `2001:DB8::1` as `2001:db8::1`. It used
+  to return the header's own spelling, so logs and rate limits could take one
+  client for several. Stored addresses that are compared with it may need the same
+  treatment.
 - `stdx`: routes that share a position may name its parameter or wildcard
   differently, as `GET /orgs/:id` and `GET /orgs/:org_id/members` do; it used to
   panic at registration. Each handler reads the names of its own pattern. Two
@@ -121,6 +126,9 @@
 - `stdx`: binding into a `*map[string]string` or `*map[string][]string` left it
   empty, without an error, unless the keys were written `[name]`. It receives
   every key now. `httpxtest` pins it (`BindIntoMap`).
+- `stdx`: a proxy that connects from a link-local address (`fe80::1%eth0`) is
+  trusted when `WithTrustedProxies` covers it. The zone kept the address from ever
+  matching, so `X-Forwarded-For` was ignored.
 - `stdx`: a short form key such as `l[0].t[9999]` allocated a slice of that length,
   so with nested slices a 25 KB body allocated 160 MB. Memory is now
   proportional to the input.

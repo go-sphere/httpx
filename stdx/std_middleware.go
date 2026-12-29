@@ -11,10 +11,20 @@ import (
 )
 
 // AdaptStdMiddleware wraps a plain net/http middleware
-// (func(http.Handler) http.Handler) as httpx.Middleware, giving access to the
-// otel/chi/gzip ecosystem. Request mutations (including context values) and
+// (func(http.Handler) http.Handler) as httpx.Middleware, such as otelhttp or a
+// gzip layer. Request mutations (including context values) and
 // response-writer wrapping reach the downstream httpx chain, and a middleware
 // that responds without calling next short-circuits it.
+//
+// The route is matched before the middleware runs, so rewriting the path or
+// method does not change it; wrap the [Engine] itself for that. A middleware that
+// depends on another router's context, as some of chi's do, does not work here.
+//
+// An error the chain returns is rendered after the middleware has returned, so
+// one that measures or transforms the response (an access log, compression)
+// sees no write and no status for it. A middleware that compresses must leave
+// partial responses (206) alone; not all of them do, and Context.File
+// and httpx.ServeContent answer Range requests with one.
 //
 // The middleware runs on the server's own writer and request, with no
 // translation in either direction. The downstream context owns a copy of
