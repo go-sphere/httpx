@@ -38,7 +38,7 @@ breaks them and every third-party adapter, so prefer an optional interface.
 make build         # compile every package (CI)
 make test          # run the tests (CI)
 make tidy-check    # module hygiene (CI)
-make lint          # fmt check, vet, golangci-lint, nilaway
+make lint          # fmt check, vet, golangci-lint, nilaway; the Makefile sets the versions (CI)
 make check         # tidy-check + lint + test + race tests (local gate)
 make api-compat    # compare the public API with the last tag
 make golden        # rewrite the goldens from stdx, then verify

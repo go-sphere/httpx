@@ -17,22 +17,16 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # There is no go.sum. Most of the cache is the linters, which the
+          # Makefile selects.
+          cache-dependency-path: Makefile
 
-      # `make check` adds golangci-lint and nilaway for local use; CI needs no
-      # external linter toolchain.
       - name: Check dependencies
         run: make tidy-check
-      - name: Format and Vet
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "Unformatted Go files:"
-            echo "$unformatted"
-            exit 1
-          fi
-          go vet ./...
       - name: Build
         run: make build
+      - name: Lint
+        run: make lint
       - name: Test
         run: make test
       - name: Race Test
